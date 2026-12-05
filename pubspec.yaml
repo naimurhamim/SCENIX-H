@@ -1,0 +1,55 @@
+name: scenix_h
+description: "SCENIX-H — BDIX ISP-Aware Cinema, Series & Anime Glassmorphism Hub."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  provider: ^6.1.5
+  http: ^1.2.2
+  shared_preferences: ^2.3.3
+  google_fonts: ^6.2.1
+  url_launcher: ^6.3.1
+  web: ^1.1.0
+  intl: ^0.20.2
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.7
+  file_picker: ^11.0.3
+  path: ^1.9.1
+  path_provider: ^2.1.5
+  lucide_icons_flutter: ^4.0.5
+  package_info_plus: ^9.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/data/
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  web:
+    generate: true
+    image_path: "assets/images/app_logo.png"
+    background_color: "#06070B"
+    theme_color: "#E50914"
+  windows:
+    generate: true
+    image_path: "assets/images/app_logo.png"
+    icon_size: 48
+  image_path: "assets/images/app_logo.png"
+  adaptive_icon_background: "#070910"
+  adaptive_icon_foreground: "assets/images/app_logo.png"

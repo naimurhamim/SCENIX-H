@@ -13,6 +13,7 @@ import 'package:scenix_h/providers/update_provider.dart';
 import 'package:scenix_h/screens/settings_screen.dart';
 import 'package:scenix_h/services/bdix_transport.dart';
 import 'package:scenix_h/services/storage_service.dart';
+import 'package:scenix_h/services/update_installer.dart';
 import 'package:scenix_h/services/update_service.dart';
 
 class _StubTransport extends BdixTransport {
@@ -77,16 +78,34 @@ String _sampleReleaseJson({
     'body': body,
     'assets': [
       {
-        'name': 'SCENIX-H-$tagName-android.apk',
+        'name': 'SCENIX-H-$tagName-armeabi-v7a.apk',
+        'size': 28 * 1024 * 1024,
+        'browser_download_url':
+            'https://github.com/naimurhamim/SCENIX-H/releases/download/$tagName/SCENIX-H-$tagName-armeabi-v7a.apk',
+      },
+      {
+        'name': 'SCENIX-H-$tagName-arm64-v8a.apk',
         'size': 42 * 1024 * 1024,
         'browser_download_url':
-            'https://github.com/naimurhamim/SCENIX-H/releases/download/$tagName/SCENIX-H-$tagName-android.apk',
+            'https://github.com/naimurhamim/SCENIX-H/releases/download/$tagName/SCENIX-H-$tagName-arm64-v8a.apk',
+      },
+      {
+        'name': 'SCENIX-H-$tagName-universal.apk',
+        'size': 95 * 1024 * 1024,
+        'browser_download_url':
+            'https://github.com/naimurhamim/SCENIX-H/releases/download/$tagName/SCENIX-H-$tagName-universal.apk',
       },
       {
         'name': 'SCENIX-H-$tagName-windows-x64.zip',
         'size': 36 * 1024 * 1024,
         'browser_download_url':
             'https://github.com/naimurhamim/SCENIX-H/releases/download/$tagName/SCENIX-H-$tagName-windows-x64.zip',
+      },
+      {
+        'name': 'SCENIX-H-$tagName-Setup.exe',
+        'size': 37 * 1024 * 1024,
+        'browser_download_url':
+            'https://github.com/naimurhamim/SCENIX-H/releases/download/$tagName/SCENIX-H-$tagName-Setup.exe',
       },
     ],
   });
@@ -98,8 +117,8 @@ void main() {
     PackageInfo.setMockInitialValues(
       appName: 'SCENIX-H',
       packageName: 'com.scenixh.scenix_h',
-      version: '1.0.0',
-      buildNumber: '1',
+      version: '1.0.5',
+      buildNumber: '5',
       buildSignature: '',
     );
   });
@@ -113,34 +132,47 @@ void main() {
     expect(UpdateService.isNewerVersion('0.9.9', '1.0.0'), isFalse);
   });
 
-  test('UpdateService.fetchLatestUpdate selects platform binary & ignores equal version',
+  test('UpdateService.fetchLatestUpdate selects ABI APK & Windows Setup.exe & ignores equal version',
       () async {
     final client = MockClient((req) async {
       expect(req.url.toString(), UpdateService.latestApiUrl);
       return http.Response(_sampleReleaseJson(tagName: 'v1.2.0'), 200);
     });
 
-    final androidInfo = await UpdateService.fetchLatestUpdate(
+    final androidArm64 = await UpdateService.fetchLatestUpdate(
       client: client,
-      currentVersionOverride: '1.0.0',
+      currentVersionOverride: '1.0.5',
       platformOverride: TargetPlatform.android,
       isWebOverride: false,
+      androidAbisOverride: const ['arm64-v8a', 'armeabi-v7a'],
     );
-    expect(androidInfo, isNotNull);
-    expect(androidInfo!.latestVersion, '1.2.0');
-    expect(androidInfo.assetName, 'SCENIX-H-v1.2.0-android.apk');
-    expect(androidInfo.downloadUrl.endsWith('.apk'), isTrue);
-    expect(androidInfo.formattedAssetSize, '42.0 MB');
+    expect(androidArm64, isNotNull);
+    expect(androidArm64!.latestVersion, '1.2.0');
+    expect(androidArm64.assetName, 'SCENIX-H-v1.2.0-arm64-v8a.apk');
+    expect(androidArm64.downloadUrl.endsWith('arm64-v8a.apk'), isTrue);
+    expect(androidArm64.formattedAssetSize, '42.0 MB');
+
+    final androidUniversalFallback = await UpdateService.fetchLatestUpdate(
+      client: client,
+      currentVersionOverride: '1.0.5',
+      platformOverride: TargetPlatform.android,
+      isWebOverride: false,
+      androidAbisOverride: const ['mips64'],
+    );
+    expect(
+      androidUniversalFallback!.assetName,
+      'SCENIX-H-v1.2.0-universal.apk',
+    );
 
     final windowsInfo = await UpdateService.fetchLatestUpdate(
       client: client,
-      currentVersionOverride: '1.0.0',
+      currentVersionOverride: '1.0.5',
       platformOverride: TargetPlatform.windows,
       isWebOverride: false,
     );
     expect(windowsInfo, isNotNull);
-    expect(windowsInfo!.assetName, 'SCENIX-H-v1.2.0-windows-x64.zip');
-    expect(windowsInfo.downloadUrl.endsWith('.zip'), isTrue);
+    expect(windowsInfo!.assetName, 'SCENIX-H-v1.2.0-Setup.exe');
+    expect(windowsInfo.downloadUrl.endsWith('.exe'), isTrue);
 
     final sameVersion = await UpdateService.fetchLatestUpdate(
       client: client,
@@ -153,7 +185,7 @@ void main() {
     final notFoundClient = MockClient((_) async => http.Response('{}', 404));
     final missing = await UpdateService.fetchLatestUpdate(
       client: notFoundClient,
-      currentVersionOverride: '1.0.0',
+      currentVersionOverride: '1.0.5',
     );
     expect(missing, isNull);
   });
@@ -209,8 +241,71 @@ void main() {
     prov.dispose();
   });
 
+  test('UpdateProvider manages skipVersion, progress download, cancel, and auto-install',
+      () async {
+    final storage = StorageService();
+    final client = MockClient(
+      (_) async => http.Response(_sampleReleaseJson(tagName: 'v1.3.0'), 200),
+    );
+    var installedPath = '';
+    var installOutcome = UpdateInstallOutcome.permissionRequired;
+
+    final prov = UpdateProvider(
+      storage: storage,
+      httpClient: client,
+      currentVersionOverride: '1.0.5',
+      downloadHook: ({
+        required url,
+        required fileName,
+        required onProgress,
+        required isCancelled,
+      }) async {
+        onProgress(500, 1000);
+        if (isCancelled()) return null;
+        onProgress(1000, 1000);
+        return 'C:/temp/$fileName';
+      },
+      installHook: (filePath) async {
+        installedPath = filePath;
+        return installOutcome;
+      },
+    );
+    await prov.init();
+    await prov.checkSilently();
+    expect(prov.hasUpdate, isTrue);
+    expect(prov.shouldShowLaunchPopup, isTrue);
+
+    // Download + installer invocation (permissionRequired keeps downloaded path for retry).
+    final firstOutcome = await prov.startInAppUpdate();
+    expect(firstOutcome, UpdateInstallOutcome.permissionRequired);
+    expect(prov.downloadProgress, 1.0);
+    expect(installedPath, contains('SCENIX-H-v1.3.0'));
+    expect(prov.downloadedFilePath, installedPath);
+
+    installOutcome = UpdateInstallOutcome.launched;
+    final retryOutcome = await prov.retryInstallDownloaded();
+    expect(retryOutcome, UpdateInstallOutcome.launched);
+
+    // Skipping version persists and suppresses launch popup on next startup.
+    await prov.skipVersion('1.3.0');
+    expect(prov.shouldShowLaunchPopup, isFalse);
+
+    final secondSession = UpdateProvider(
+      storage: storage,
+      httpClient: client,
+      currentVersionOverride: '1.0.5',
+    );
+    await secondSession.init();
+    await secondSession.checkSilently();
+    expect(secondSession.hasUpdate, isTrue);
+    expect(secondSession.shouldShowLaunchPopup, isFalse);
+
+    prov.dispose();
+    secondSession.dispose();
+  });
+
   testWidgets(
-      'ScenixApp shows automatic update popup on launch, badges Settings, and displays update card',
+      'ScenixApp shows automatic update popup on launch and Download Update navigates directly to Settings Updates',
       (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -235,32 +330,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('New Update Available'), findsOneWidget);
-    expect(find.text('v1.0.0'), findsOneWidget);
+    expect(find.text('v1.0.5'), findsOneWidget);
     expect(find.text('v1.2.0'), findsOneWidget);
     expect(find.text('Highlights'), findsOneWidget);
+    expect(find.text('Skip This Version'), findsOneWidget);
     expect(find.text('Later'), findsOneWidget);
     expect(find.text('Download Update'), findsOneWidget);
 
-    await tester.tap(find.text('Later'));
+    await tester.tap(find.text('Download Update'));
     await tester.pumpAndSettle();
-    expect(find.text('New Update Available'), findsNothing);
-    expect(find.text('NEW'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('App Updates & Version'),
-      450,
-      scrollable: find
-          .descendant(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
     expect(find.text('App Updates & Version'), findsOneWidget);
     expect(find.text('NEW v1.2.0'), findsOneWidget);
-    expect(find.text('Update to v1.2.0'), findsOneWidget);
+    expect(find.text('Update Now'), findsOneWidget);
   });
 }

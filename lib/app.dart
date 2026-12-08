@@ -98,7 +98,10 @@ class _ScenixAppState extends State<ScenixApp> {
       service: tvService,
       storage: widget.storage,
     );
-    _updateProvider = UpdateProvider(httpClient: widget.updateHttpClient);
+    _updateProvider = UpdateProvider(
+      storage: widget.storage,
+      httpClient: widget.updateHttpClient,
+    );
     _initAll();
   }
 

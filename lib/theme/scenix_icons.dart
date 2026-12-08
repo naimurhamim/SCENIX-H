@@ -96,4 +96,6 @@ abstract final class ScenixIcons {
   static const IconData cloudOff = LucideIcons.cloudOff;
   static const IconData wifiOff = LucideIcons.wifiOff;
   static const IconData rocket = LucideIcons.rocket;
+  static const IconData packageCheck = LucideIcons.packageCheck;
+  static const IconData shieldCheck = LucideIcons.shieldCheck;
 }

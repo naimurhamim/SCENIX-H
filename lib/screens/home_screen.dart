@@ -195,6 +195,84 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
 
+          // Smart Network / ISP Changed Quick Re-Scan Hint
+          if (!proxyOfflineOnWeb &&
+              !serverProv.isScanning &&
+              (serverProv.networkHintActive ||
+                  (serverProv.servers.isNotEmpty &&
+                      serverProv.enabledCatalogServers.isEmpty)))
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                wide ? ScenixSpacing.xl : ScenixSpacing.lg,
+                12,
+                wide ? ScenixSpacing.xl : ScenixSpacing.lg,
+                4,
+              ),
+              child: GlassContainer(
+                borderRadius: ScenixRadius.md,
+                borderColor: c.warning.withValues(alpha: 0.45),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(ScenixIcons.wifiOff, size: 18, color: c.warning),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Cached BDIX servers are unreachable — did your Wi-Fi or ISP change?',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GlassPillButton(
+                          icon: ScenixIcons.radar,
+                          label: 'Quick Re-Scan',
+                          accentColor: c.warning,
+                          onTap: () async {
+                            await serverProv.quickRescan(
+                              timeoutMs: settings.scanTimeoutMs,
+                            );
+                            if (!context.mounted) return;
+                            final counts = await catalog.refreshCatalog(
+                              serverProv.servers,
+                              tmdbApiKey: settings.tmdbApiKey,
+                              omdbApiKey: settings.omdbApiKey,
+                              watchmodeApiKey: settings.watchmodeApiKey,
+                              enrichMissingPosters: settings.enrichMetadata,
+                            );
+                            await serverProv.updateServerCounts(counts);
+                          },
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          icon: const Icon(ScenixIcons.close, size: 16),
+                          tooltip: 'Dismiss',
+                          onPressed: serverProv.dismissNetworkHint,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
           // Live ISP status strip
           Padding(
             padding: EdgeInsets.fromLTRB(

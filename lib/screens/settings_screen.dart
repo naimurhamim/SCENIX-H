@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,9 +11,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/scenix_strings.dart';
 import '../models/app_settings.dart';
 import '../providers/catalog_provider.dart';
+import '../providers/library_provider.dart';
+import '../providers/live_tv_provider.dart';
 import '../providers/server_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/update_provider.dart';
+import '../services/backup_service.dart';
+import '../services/storage_service.dart';
 import '../services/update_service.dart';
 import '../theme/scenix_icons.dart';
 import '../theme/scenix_theme.dart';
@@ -20,13 +26,20 @@ import '../widgets/glass_surface.dart';
 
 /// Settings screen for External Players, BDIX List Source, Chrome Proxy & TMDB.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    this.focusUpdatesSection = false,
+  });
+
+  final bool focusUpdatesSection;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
+  final GlobalKey _updatesCardKey = GlobalKey();
   late final TextEditingController _proxyCtrl;
   late final TextEditingController _bdixUrlCtrl;
   late final TextEditingController _tmdbCtrl;
@@ -46,6 +59,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _testingWatchmode = false;
   bool? _watchmodeConnected;
   String? _watchmodeStatusMsg;
+  bool _backupIncludeKeys = false;
+  bool _backupBusy = false;
 
   @override
   void initState() {
@@ -59,11 +74,139 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _watchmodeCtrl = TextEditingController(text: s.watchmodeApiKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_verifySavedKeysSilently());
+      if (widget.focusUpdatesSection) {
+        _scrollToUpdatesCard();
+      }
     });
+  }
+
+  void _scrollToUpdatesCard() {
+    if (!mounted || !_scrollCtrl.hasClients) return;
+    final ctx = _updatesCardKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+        alignment: 0.2,
+      );
+      return;
+    }
+    _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final retryCtx = _updatesCardKey.currentContext;
+      if (retryCtx != null) {
+        Scrollable.ensureVisible(
+          retryCtx,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+          alignment: 0.2,
+        );
+      }
+    });
+  }
+
+  Future<void> _exportBackup() async {
+    if (_backupBusy) return;
+    setState(() => _backupBusy = true);
+    final storage = context.read<StorageService>();
+    final appVer = context.read<UpdateProvider?>()?.currentVersion;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final jsonStr = await BackupService.exportBackupJson(
+        storage,
+        includeApiKeys: _backupIncludeKeys,
+        appVersion: appVer,
+      );
+      final bytes = Uint8List.fromList(utf8.encode(jsonStr));
+      final savedPath = await FilePicker.saveFile(
+        dialogTitle: 'Export SCENIX-H Backup',
+        fileName: 'scenix-h-backup.json',
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        bytes: bytes,
+      );
+      if (savedPath == null || savedPath.isEmpty) return;
+      await BackupService.writeDesktopBackupFile(savedPath, jsonStr);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('SCENIX-H backup exported cleanly as JSON.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Backup export failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
+  }
+
+  Future<void> _importBackup() async {
+    if (_backupBusy) return;
+    setState(() => _backupBusy = true);
+    final storage = context.read<StorageService>();
+    final settingsProv = context.read<SettingsProvider>();
+    final catalogProv = context.read<CatalogProvider>();
+    final libraryProv = context.read<LibraryProvider>();
+    final serverProv = context.read<ServerProvider>();
+    final liveTvProv = context.read<LiveTvProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+      final file = picked.files.single;
+      String? raw;
+      if (file.bytes != null) {
+        raw = utf8.decode(file.bytes!, allowMalformed: true);
+      } else if (file.path != null && file.path!.isNotEmpty) {
+        raw = await BackupService.readBackupFile(file.path!);
+      }
+      if (raw == null || raw.trim().isEmpty) return;
+
+      final summary = await BackupService.importBackupJson(storage, raw);
+      await Future.wait([
+        settingsProv.init(),
+        catalogProv.init(),
+        libraryProv.init(),
+        serverProv.init(),
+        liveTvProv.init(),
+      ]);
+      if (!mounted) return;
+      final restored = settingsProv.settings;
+      _proxyCtrl.text = restored.proxyBaseUrl;
+      _bdixUrlCtrl.text = restored.bdixListUrl;
+      _tmdbCtrl.text = restored.tmdbApiKey;
+      _omdbCtrl.text = restored.omdbApiKey;
+      _tasteDiveCtrl.text = restored.tasteDiveApiKey;
+      _watchmodeCtrl.text = restored.watchmodeApiKey;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Restored ${summary.watchlistCount} watchlist, ${summary.historyCount} history & ${summary.customUrlsCount} custom servers.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Backup restore failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
   }
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     _proxyCtrl.dispose();
     _bdixUrlCtrl.dispose();
     _tmdbCtrl.dispose();
@@ -444,6 +587,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 820),
               child: ListView(
+                controller: _scrollCtrl,
                 padding: const EdgeInsets.all(ScenixSpacing.lg),
                 children: [
                   Row(
@@ -1106,8 +1250,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       final currentVer = updateProv?.currentVersion ??
                           UpdateService.fallbackVersion;
                       final hasNew = available != null;
+                      final downloading = updateProv?.isDownloading ?? false;
+                      final installing = updateProv?.isInstalling ?? false;
+                      final progress = updateProv?.downloadProgress ?? 0.0;
+                      final downloadedMb =
+                          (updateProv?.downloadedBytes ?? 0) / (1024 * 1024);
+                      final totalMb =
+                          (updateProv?.totalBytes ?? 0) / (1024 * 1024);
+                      final speedMbps =
+                          (updateProv?.downloadSpeedBytesPerSec ?? 0) /
+                              (1024 * 1024);
+                      final cachedFile = updateProv?.downloadedFilePath;
+                      final statusMsg = updateProv?.statusMessage;
+                      final errMsg = updateProv?.downloadError;
+                      final pct = (progress * 100).round().clamp(0, 100);
 
                       return GlassContainer(
+                        key: _updatesCardKey,
+                        borderColor: (widget.focusUpdatesSection || hasNew)
+                            ? c.primary.withValues(alpha: 0.65)
+                            : null,
                         padding: const EdgeInsets.all(ScenixSpacing.lg),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1163,38 +1325,177 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             const SizedBox(height: 6),
                             Text(
                               hasNew
-                                  ? 'New release v${available.latestVersion} is ready (installed v$currentVer). View release notes & download directly for your device.'
-                                  : 'Installed v$currentVer • Automatically compares with GitHub Releases for newer Android APK & Windows builds.',
+                                  ? 'Version v${available.latestVersion} is ready (installed v$currentVer). Download and auto-install directly inside SCENIX-H.'
+                                  : 'Installed v$currentVer • Hidden background check compares GitHub Releases and selects matching Windows Setup / Split APK.',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
+                            if (hasNew && available.assetName.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.accentCyanSoft,
+                                  borderRadius: BorderRadius.circular(
+                                    ScenixRadius.sm,
+                                  ),
+                                  border: Border.all(
+                                    color: c.accentCyan.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      ScenixIcons.packageCheck,
+                                      size: 15,
+                                      color: c.accentCyan,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        available.formattedAssetSize.isNotEmpty
+                                            ? '${available.assetName}  •  ${available.formattedAssetSize}'
+                                            : available.assetName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: ScenixTheme.tabular(
+                                          Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: c.textPrimary,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (hasNew && available.notes.trim().isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                width: double.infinity,
+                                constraints: const BoxConstraints(maxHeight: 130),
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: c.glassFill,
+                                  borderRadius: BorderRadius.circular(
+                                    ScenixRadius.md,
+                                  ),
+                                  border: Border.all(color: c.glassBorder),
+                                ),
+                                child: SingleChildScrollView(
+                                  child: Text(
+                                    UpdateService.parseReleaseNotes(
+                                      available.notes,
+                                    )
+                                        .map(
+                                          (b) => b.segments
+                                              .map((s) => s.text)
+                                              .join(),
+                                        )
+                                        .join('\n'),
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (downloading || installing) ...[
+                              const SizedBox(height: 12),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  ScenixRadius.pill,
+                                ),
+                                child: LinearProgressIndicator(
+                                  value: (downloading && totalMb > 0)
+                                      ? progress
+                                      : null,
+                                  minHeight: 7,
+                                  color: c.primary,
+                                  backgroundColor: c.surfaceSubtle,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                downloading
+                                    ? (totalMb > 0
+                                        ? '$pct% • ${downloadedMb.toStringAsFixed(1)} / ${totalMb.toStringAsFixed(1)} MB${speedMbps > 0.01 ? ' • ${speedMbps.toStringAsFixed(1)} MB/s' : ''}'
+                                        : '${downloadedMb.toStringAsFixed(1)} MB downloaded…')
+                                    : (statusMsg ?? 'Launching installer…'),
+                                style: ScenixTheme.tabular(
+                                  Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(color: c.textPrimary),
+                                ),
+                              ),
+                            ] else if (errMsg != null &&
+                                errMsg.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Text(
+                                errMsg,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: c.danger),
+                              ),
+                            ] else if (statusMsg != null &&
+                                statusMsg.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Text(
+                                statusMsg,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: c.accentCyan),
+                              ),
+                            ],
                             const SizedBox(height: 12),
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                if (hasNew)
+                                if (downloading)
+                                  GlassPillButton(
+                                    icon: ScenixIcons.close,
+                                    label: tr.cancelLabel,
+                                    accentColor: c.danger,
+                                    onTap: () => updateProv?.cancelDownload(),
+                                  )
+                                else if (cachedFile != null && !installing)
+                                  ScenixPrimaryButton(
+                                    icon: ScenixIcons.rocket,
+                                    label: 'Install Update Now',
+                                    onTap: () =>
+                                        updateProv?.retryInstallDownloaded(),
+                                  )
+                                else if (hasNew && !installing)
                                   ScenixPrimaryButton(
                                     icon: ScenixIcons.download,
-                                    label: 'Update to v${available.latestVersion}',
+                                    label: tr.updateNow,
                                     onTap: () =>
-                                        UpdateService.showUpdateAvailableDialog(
-                                      context,
-                                      available,
-                                    ),
-                                  )
-                                else
-                                  GlassPillButton(
-                                    icon: ScenixIcons.update,
-                                    label: tr.checkForUpdates,
-                                    accentColor: c.primary,
-                                    onTap: () => UpdateService.checkForUpdate(
-                                      context,
-                                      onUpdateFound:
-                                          updateProv?.setAvailableUpdate,
-                                      onUpToDate: updateProv?.markUpToDate,
-                                    ),
+                                        updateProv?.startInAppUpdate(),
                                   ),
+                                GlassPillButton(
+                                  icon: ScenixIcons.update,
+                                  label: hasNew ? 'Check Again' : tr.checkForUpdates,
+                                  accentColor: c.primary,
+                                  onTap: () => UpdateService.checkForUpdate(
+                                    context,
+                                    onUpdateFound:
+                                        updateProv?.setAvailableUpdate,
+                                    onUpToDate: updateProv?.markUpToDate,
+                                    onStartDownload: updateProv == null
+                                        ? null
+                                        : () => updateProv.startInAppUpdate(),
+                                  ),
+                                ),
                                 GlassPillButton(
                                   icon: ScenixIcons.externalLink,
                                   label: 'GitHub Releases',
@@ -1217,6 +1518,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       );
                     },
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Backup & Restore (.json)
+                  GlassContainer(
+                    padding: const EdgeInsets.all(ScenixSpacing.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr.backupRestoreTitle,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Export or restore Watchlist, Watch History, Custom BDIX Servers, Live TV favorites & theme settings across devices.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          value: _backupIncludeKeys,
+                          onChanged: (v) =>
+                              setState(() => _backupIncludeKeys = v),
+                          title: const Text('Include API keys in export'),
+                          subtitle: const Text(
+                            'Keep OFF before sharing backup files publicly.',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            GlassPillButton(
+                              icon: ScenixIcons.save,
+                              label: _backupBusy
+                                  ? 'Working…'
+                                  : 'Export Backup (.json)',
+                              accentColor: c.accentCyan,
+                              onTap: _exportBackup,
+                            ),
+                            GlassPillButton(
+                              icon: ScenixIcons.uploadFile,
+                              label: 'Import Backup (.json)',
+                              accentColor: c.primary,
+                              onTap: _importBackup,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 14),
 

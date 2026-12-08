@@ -11,6 +11,7 @@ import '../l10n/scenix_strings.dart';
 import '../theme/scenix_icons.dart';
 import '../theme/scenix_theme.dart';
 import '../theme/scenix_tokens.dart';
+import 'update_installer.dart';
 
 /// Metadata describing a newer GitHub Release available for SCENIX-H.
 @immutable
@@ -53,7 +54,7 @@ class UpdateService {
       'https://github.com/$repoOwner/$repoName/releases';
   static const String latestApiUrl =
       'https://api.github.com/repos/$repoOwner/$repoName/releases/latest';
-  static const String fallbackVersion = '1.0.0';
+  static const String fallbackVersion = '1.0.5';
 
   /// Compares two semantic version strings (e.g. "v1.2.0" vs "1.0.0+1").
   static bool isNewerVersion(String latestRaw, String currentRaw) {
@@ -85,11 +86,13 @@ class UpdateService {
         .toList();
   }
 
-  /// Selects the best binary download asset matching the user's runtime OS.
+  /// Selects the best binary download asset matching the user's runtime OS
+  /// and Android CPU ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `universal`).
   static ({String url, String name, int? sizeBytes})? pickDownloadAsset(
     List<dynamic> assets, {
     TargetPlatform? platformOverride,
     bool? isWebOverride,
+    List<String> androidAbis = const [],
   }) {
     final isWeb = isWebOverride ?? kIsWeb;
     if (isWeb) return null;
@@ -117,16 +120,43 @@ class UpdateService {
         .toList();
 
     if (platform == TargetPlatform.android) {
-      for (final asset in parsed) {
-        if (asset.name.toLowerCase().endsWith('.apk') ||
-            asset.url.toLowerCase().endsWith('.apk')) {
-          return asset;
+      final apks = parsed
+          .where(
+            (a) =>
+                a.name.toLowerCase().endsWith('.apk') ||
+                a.url.toLowerCase().endsWith('.apk'),
+          )
+          .toList();
+      if (apks.isEmpty) return null;
+
+      for (final rawAbi in androidAbis) {
+        final abi = rawAbi.trim().toLowerCase();
+        if (abi.isEmpty) continue;
+        for (final apk in apks) {
+          final hay = '${apk.name} ${apk.url}'.toLowerCase();
+          if (hay.contains(abi)) {
+            return apk;
+          }
         }
       }
-      return null;
+
+      for (final apk in apks) {
+        final hay = '${apk.name} ${apk.url}'.toLowerCase();
+        if (hay.contains('universal')) {
+          return apk;
+        }
+      }
+
+      return apks.first;
     }
 
     if (platform == TargetPlatform.windows) {
+      for (final asset in parsed) {
+        final lower = asset.name.toLowerCase();
+        if (lower.endsWith('.exe') && lower.contains('setup')) {
+          return asset;
+        }
+      }
       for (final asset in parsed) {
         if (asset.name.toLowerCase().endsWith('.exe') ||
             asset.url.toLowerCase().endsWith('.exe')) {
@@ -158,6 +188,7 @@ class UpdateService {
     required String currentVersion,
     TargetPlatform? platformOverride,
     bool? isWebOverride,
+    List<String> androidAbis = const [],
   }) {
     final decoded = jsonDecode(body);
     if (decoded is! Map<String, dynamic>) return null;
@@ -181,6 +212,7 @@ class UpdateService {
       assets,
       platformOverride: platformOverride,
       isWebOverride: isWebOverride,
+      androidAbis: androidAbis,
     );
 
     return AppUpdateInfo(
@@ -212,11 +244,17 @@ class UpdateService {
     String? currentVersionOverride,
     TargetPlatform? platformOverride,
     bool? isWebOverride,
+    List<String>? androidAbisOverride,
   }) async {
     final ownedClient = client == null;
     final httpClient = client ?? http.Client();
     final currentVersion =
         currentVersionOverride ?? await getCurrentVersion();
+    final effectivePlatform = platformOverride ?? defaultTargetPlatform;
+    final abis = androidAbisOverride ??
+        ((!kIsWeb && effectivePlatform == TargetPlatform.android)
+            ? await UpdateInstaller.getSupportedAndroidAbis()
+            : const <String>[]);
 
     try {
       final response = await httpClient
@@ -235,6 +273,7 @@ class UpdateService {
         currentVersion: currentVersion,
         platformOverride: platformOverride,
         isWebOverride: isWebOverride,
+        androidAbis: abis,
       );
     } catch (_) {
       return null;
@@ -251,6 +290,7 @@ class UpdateService {
     http.Client? client,
     ValueChanged<AppUpdateInfo>? onUpdateFound,
     VoidCallback? onUpToDate,
+    VoidCallback? onStartDownload,
     TargetPlatform? platformOverride,
   }) async {
     final c = context.scenix;
@@ -280,6 +320,10 @@ class UpdateService {
     final ownedClient = client == null;
     final httpClient = client ?? http.Client();
     final currentVersion = await getCurrentVersion();
+    final effectivePlatform = platformOverride ?? defaultTargetPlatform;
+    final abis = (!kIsWeb && effectivePlatform == TargetPlatform.android)
+        ? await UpdateInstaller.getSupportedAndroidAbis()
+        : const <String>[];
 
     try {
       final response = await httpClient
@@ -300,11 +344,16 @@ class UpdateService {
           response.body,
           currentVersion: currentVersion,
           platformOverride: platformOverride,
+          androidAbis: abis,
         );
 
         if (info != null) {
           onUpdateFound?.call(info);
-          await showUpdateAvailableDialog(context, info);
+          await showUpdateAvailableDialog(
+            context,
+            info,
+            onNavigateToUpdate: onStartDownload,
+          );
         } else {
           onUpToDate?.call();
           await _showInfoDialog(
@@ -351,11 +400,13 @@ class UpdateService {
   }
 
   /// Displays the Liquid Glass "New Update Available" dialog with version comparison,
-  /// parsed release notes, asset badge, and direct platform download action.
+  /// parsed release notes, asset badge, Skip option, and navigation/download CTA.
   static Future<void> showUpdateAvailableDialog(
     BuildContext context,
-    AppUpdateInfo info,
-  ) {
+    AppUpdateInfo info, {
+    VoidCallback? onNavigateToUpdate,
+    VoidCallback? onSkipVersion,
+  }) {
     final c = context.scenix;
     final tr = ScenixStrings.fromCode(
       () {
@@ -505,11 +556,20 @@ class UpdateService {
           ),
         ),
         actions: [
+          if (onSkipVersion != null)
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                onSkipVersion();
+              },
+              child: Text(tr.skipVersion),
+            ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(tr.later),
           ),
-          if (info.downloadUrl != info.releasePageUrl)
+          if (onNavigateToUpdate == null &&
+              info.downloadUrl != info.releasePageUrl)
             TextButton(
               onPressed: () async {
                 final uri = Uri.tryParse(info.releasePageUrl);
@@ -522,6 +582,10 @@ class UpdateService {
           FilledButton.icon(
             onPressed: () async {
               Navigator.of(dialogContext).pop();
+              if (onNavigateToUpdate != null) {
+                onNavigateToUpdate();
+                return;
+              }
               final uri = Uri.tryParse(info.downloadUrl);
               if (uri != null) {
                 await launchUrl(uri, mode: LaunchMode.externalApplication);

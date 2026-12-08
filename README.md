@@ -28,11 +28,11 @@
 
   <p>
     <a href="https://github.com/naimurhamim/SCENIX-H/releases/latest">
-      <img src="https://img.shields.io/badge/Download-Android%20APK-E50914?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+      <img src="https://img.shields.io/badge/Download-Windows%20Setup.exe-E50914?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Installer Setup.exe" />
     </a>
     &nbsp;
     <a href="https://github.com/naimurhamim/SCENIX-H/releases/latest">
-      <img src="https://img.shields.io/badge/Download-Windows%20x64%20ZIP-0F172A?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows x64 ZIP" />
+      <img src="https://img.shields.io/badge/Download-Android%20APKs-0F172A?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APKs" />
     </a>
   </p>
 
@@ -125,20 +125,25 @@ Local ISPs in Bangladesh run ultra-fast **BDIX** FTP indexes, `CircleFTP` archiv
 | **100% Ad-Free Live TV & IPTV** | Auto-discovers LAN BDIX TV panels (`/api/channels`, `/channels.json`) plus 10 curated `iptv-org` playlists (`Bangladesh`, `Bengali`, `Movies`, `Sports`, `News`, `Kids`, `Anime`, etc.) with multi-mirror failover and local `.m3u` / `.m3u8` import. |
 | **MX-Style Player & Downloads** | Native `media_kit` playback with dual-audio switching, 200% software boost, vertical swipe brightness/volume, double-tap seek, playback speed/aspect cycling, OpenSubtitles auto-fetch (`বাংলা`, `English`, `Hindi`), external launchers (`VLC`, `MPV`, `PotPlayer`, `MX Player`), and fast local downloads. |
 | **Apple Liquid Glass & Bilingual UI** | System-synced **Black+Crimson** (Dark) & **White+Crimson** (Light) themes, specular cut-glass bevel rims, tactile spring press rebound, desktop cursor spotlight, sliding nav capsule, and **English / বাংলা** UI switcher. |
-| **Automatic GitHub Release Updater** | Silently checks [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases) on startup, compares semantic versions, pops up release notes when a newer build ships, and opens the direct `.apk` or Windows `.zip` download for your OS. |
+| **In-App Auto-Updater & Re-Install** | Silently checks [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases) on launch, pops up release notes with **Skip This Version**, navigates **Download Update** directly to Settings, streams binary downloads with live `%` & speed, and auto-runs silent Windows `Setup.exe` reinstall or Android CPU-ABI APK install. |
+| **JSON Backup & Desktop Productivity** | Export/restore Watchlist, Watch History, Custom Servers & Live TV state via `.json` (API keys redacted by default), navigate with `Ctrl+K` / `/` / `Ctrl+1..7`, and detect Wi-Fi/ISP switches with 1-tap **Quick Re-Scan**. |
 | **Zero Bundled Secrets (BYOK)** | Works immediately with `BDIX`, keyless `Cinemeta`, and `Jikan`. Optional keys (`TMDB`, `OMDb`, `TasteDive`, `Watchmode`) are configured in **Settings** and stored locally on device only. |
 
 ---
 
 ## Download & Installation
 
-Grab the latest pre-built binaries directly from **[GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases/latest)**:
+Grab pre-built **`v1.0.5`** binaries directly from **[GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases/tag/v1.0.5)**:
 
-| Platform | Package | Quick Start |
-|---|---|---|
-| **Android** (`arm64` / universal) | [`SCENIX-H-v1.0.0-android.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.0/SCENIX-H-v1.0.0-android.apk) | Download APK &rarr; allow *Install unknown apps* if prompted &rarr; open **SCENIX-H**. |
-| **Windows 10 / 11 (x64)** | [`SCENIX-H-v1.0.0-windows-x64.zip`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.0/SCENIX-H-v1.0.0-windows-x64.zip) | Extract the ZIP anywhere &rarr; double-click `SCENIX-H.exe` (no installer required). |
-| **All Releases** | [Latest Release Page](https://github.com/naimurhamim/SCENIX-H/releases/latest) | View full changelog, checksums, and release history. |
+| Platform | Package | Size | Quick Start |
+|---|---|---|---|
+| **Windows 10 / 11 (x64)** *(Recommended)* | [`SCENIX-H-v1.0.5-Setup.exe`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-Setup.exe) | **26.24 MB** | Standard Windows installer with Desktop/Start Menu shortcuts, Uninstaller & seamless silent auto-updates. |
+| **Windows 10 / 11 (Portable)** | [`SCENIX-H-v1.0.5-windows-x64.zip`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-windows-x64.zip) | **34.65 MB** | Extract anywhere &rarr; double-click `SCENIX-H.exe` (no installation needed). |
+| **Android `arm64-v8a`** *(Recommended)* | [`SCENIX-H-v1.0.5-arm64-v8a.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-arm64-v8a.apk) | **32.57 MB** | Compact build for modern 64-bit Android smartphones (~66% smaller than Universal). |
+| **Android `armeabi-v7a`** | [`SCENIX-H-v1.0.5-armeabi-v7a.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-armeabi-v7a.apk) | **29.62 MB** | Split build for legacy 32-bit Android phones. |
+| **Android `x86_64`** | [`SCENIX-H-v1.0.5-x86_64.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-x86_64.apk) | **37.26 MB** | Emulators &amp; ChromeOS / x86_64 Android devices. |
+| **Android Universal** | [`SCENIX-H-v1.0.5-universal.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-universal.apk) | **94.59 MB** | Single APK compatible with every Android CPU architecture. |
+| **All Releases** | [Latest Release Page](https://github.com/naimurhamim/SCENIX-H/releases/latest) | — | View full changelog, SHA-256 digests, and release history. |
 
 > **Tip:** Once connected to your home/office ISP Wi-Fi, open the **Servers** tab (or click **Scan All BDIX** on Home) to index live BDIX media & TV servers reachable from your network.
 
@@ -164,11 +169,14 @@ No keys are required to browse, search, play, or download from BDIX servers (`Ci
 
 ## Automatic Release Updater
 
-SCENIX-H keeps itself up to date against [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases):
+SCENIX-H includes an end-to-end updater wired directly to [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases):
 
-- **On Startup:** Silently fetches [`releases/latest`](https://api.github.com/repos/naimurhamim/SCENIX-H/releases/latest) and compares semantic versions (e.g., `v1.0.0` vs `v1.1.0`) without slowing down app boot.
-- **Launch Update Popup & Badge:** Whenever a newer version is published, an interactive Liquid Glass **New Update Available** dialog automatically opens showing `current -> latest` versions, parsed Release Notes, binary file size, and a **Download Update** button (selecting `.apk` on Android and `-windows-x64.zip` / `.exe` on Windows), while placing a Crimson **`NEW`** badge on the Settings button if you choose **Later**.
-- **Manual Check:** Trigger a live check anytime from **Settings &rarr; App Updates & Version &rarr; Check for Updates**.
+- **Hidden Background Launch Check:** Silently queries [`releases/latest`](https://api.github.com/repos/naimurhamim/SCENIX-H/releases/latest) on startup without slowing boot and compares semantic versions (`v1.0.5` vs `v1.1.0`).
+- **Popup & Direct Update Navigation:** When a newer release exists (and isn't marked **Skip This Version**), the Liquid Glass **New Update Available** dialog appears; clicking **Download Update** navigates straight to **Settings &rarr; App Updates & Version** with the card highlighted.
+- **In-App Streaming Download & Auto Re-Install:**
+  - Tapping **Update Now** downloads the exact binary inside the app with live percentage, `MB`, speed (`MB/s`), and **Cancel** control.
+  - **Windows:** Prefers `Setup.exe`, executes `/SILENT /CLOSEAPPLICATIONS`, cleanly exits to unlock running files, upgrades in place, and relaunches the new version automatically.
+  - **Android:** Queries `Build.SUPPORTED_ABIS` to pick your smallest matching split APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`, fallback `universal`) and opens the native `FileProvider` package installer directly.
 
 ---
 
@@ -205,11 +213,13 @@ flutter test --no-pub
 Build native release binaries:
 
 ```bash
-# Android Release APK
+# Android Split & Universal Release APKs
+flutter build apk --release --split-per-abi
 flutter build apk --release
 
-# Windows x64 Release EXE (launch anytime via Launch_SCENIX-H.bat)
+# Windows x64 Release EXE & Inno Setup Installer
 flutter build windows --release
+iscc /DMyAppVersion=1.0.5 windows\installer\scenix_h_setup.iss
 ```
 
 </details>

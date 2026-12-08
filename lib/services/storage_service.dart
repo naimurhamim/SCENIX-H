@@ -25,6 +25,7 @@ class StorageService {
   static const String _tvPlaylistsKey = 'scenix_tv_playlists_v1';
   static const String _favoriteTvChannelsKey = 'scenix_tv_favorites_v1';
   static const String _liveTvStateKey = 'scenix_tv_state_v1';
+  static const String _skippedUpdateVersionKey = 'scenix_skipped_update_version_v1';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
@@ -303,5 +304,21 @@ class StorageService {
         'lastChannelKey': lastChannelKey,
       }),
     );
+  }
+
+  Future<String?> loadSkippedUpdateVersion() async {
+    final prefs = await _prefs;
+    final raw = prefs.getString(_skippedUpdateVersionKey)?.trim();
+    return (raw == null || raw.isEmpty) ? null : raw;
+  }
+
+  Future<void> saveSkippedUpdateVersion(String? version) async {
+    final prefs = await _prefs;
+    final clean = version?.trim() ?? '';
+    if (clean.isEmpty) {
+      await prefs.remove(_skippedUpdateVersionKey);
+    } else {
+      await prefs.setString(_skippedUpdateVersionKey, clean);
+    }
   }
 }

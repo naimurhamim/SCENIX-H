@@ -26,11 +26,38 @@ class ServerProvider extends ChangeNotifier {
   DateTime? _lastScanAt;
 
   bool _isScanning = false;
+  bool _networkHintActive = false;
   int _scannedCount = 0;
   int _totalCount = 0;
   int _aliveCount = 0;
   int _mediaCount = 0;
   String? _scanError;
+
+  static const List<String> _quickSeed = [
+    'http://new.circleftp.net',
+    'http://146.196.48.10',
+    'http://media.ctgfun.com',
+    'https://sunplex.net',
+    'http://172.16.50.7/DHAKA-FLIX-7',
+    'http://172.16.50.14/DHAKA-FLIX-14',
+    'http://10.99.99.99',
+    'http://172.20.5.50',
+    'http://172.16.50.2',
+    'http://146.196.48.9',
+    'http://www.ctgstream.com',
+    'http://ftpbd.net',
+    'http://discoveryftp.net',
+    'http://dflix.discoveryftp.net',
+    'http://movie.sambd.net:8096',
+    'http://emby.circleftp.net:8096',
+    'http://flixhub.net',
+    'http://mathanosto.top',
+    'http://ctgmovies.com',
+    'http://nowhdtime.com.bd',
+    'http://downloads.geniousnet.com',
+    'https://www.citechco.net',
+    'http://www.stargatebd.net',
+  ];
 
   List<BdixServer> get servers => _servers;
   List<String> get customUrls => _customUrls;
@@ -38,6 +65,7 @@ class ServerProvider extends ChangeNotifier {
   DateTime? get lastScanAt => _lastScanAt;
 
   bool get isScanning => _isScanning;
+  bool get networkHintActive => _networkHintActive;
   int get scannedCount => _scannedCount;
   int get totalCount => _totalCount;
   int get aliveCount => _aliveCount;
@@ -77,41 +105,48 @@ class ServerProvider extends ChangeNotifier {
   /// Fast initial probe of high-yield BDIX media servers on first launch.
   Future<bool> quickDiscoverIfEmpty({int timeoutMs = 2800}) async {
     if (_servers.isNotEmpty || _isScanning) return false;
+    return quickRescan(timeoutMs: timeoutMs);
+  }
+
+  /// Re-probes high-yield + custom BDIX seeds cleanly (used on ISP switch or fresh discovery).
+  Future<bool> quickRescan({int timeoutMs = 2800}) async {
+    if (_isScanning) return false;
+    _networkHintActive = false;
     await refreshProxyHealth();
     if (kIsWeb && !_proxyHealth.isConnected) return false;
     await scanner.ensureSeedMetadataLoaded();
 
-    const quickSeed = [
-      'http://new.circleftp.net',
-      'http://146.196.48.10',
-      'http://media.ctgfun.com',
-      'https://sunplex.net',
-      'http://172.16.50.7/DHAKA-FLIX-7',
-      'http://172.16.50.14/DHAKA-FLIX-14',
-      'http://10.99.99.99',
-      'http://172.20.5.50',
-      'http://172.16.50.2',
-      'http://146.196.48.9',
-      'http://www.ctgstream.com',
-      'http://ftpbd.net',
-      'http://discoveryftp.net',
-      'http://dflix.discoveryftp.net',
-      'http://movie.sambd.net:8096',
-      'http://emby.circleftp.net:8096',
-      'http://flixhub.net',
-      'http://mathanosto.top',
-      'http://ctgmovies.com',
-      'http://nowhdtime.com.bd',
-      'http://downloads.geniousnet.com',
-      'https://www.citechco.net',
-      'http://www.stargatebd.net',
-    ];
     await _runScanList(
-      [..._customUrls, ...quickSeed],
+      [..._customUrls, ..._quickSeed],
       timeoutMs: timeoutMs,
       batchSize: 24,
     );
     return enabledCatalogServers.isNotEmpty;
+  }
+
+  /// Pings up to 3 fastest cached BDIX media servers on startup to detect Wi-Fi / ISP changes.
+  Future<void> verifyCachedNetworkReachability({int timeoutMs = 1800}) async {
+    if (_isScanning) return;
+    final sample = enabledCatalogServers.take(3).map((s) => s.baseUrl).toList();
+    if (sample.isEmpty) return;
+
+    try {
+      final results = await transport.probeBatch(sample, timeoutMs: timeoutMs);
+      final anyReachable = results.any((r) => r.isAlive);
+      if (!anyReachable) {
+        _networkHintActive = true;
+        notifyListeners();
+      } else if (_networkHintActive) {
+        _networkHintActive = false;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  void dismissNetworkHint() {
+    if (!_networkHintActive) return;
+    _networkHintActive = false;
+    notifyListeners();
   }
 
   /// Scans all servers from the BDIX list URL + custom servers.
@@ -161,6 +196,7 @@ class ServerProvider extends ChangeNotifier {
     required int batchSize,
   }) async {
     _isScanning = true;
+    _networkHintActive = false;
     _scannedCount = 0;
     _totalCount = urls.length;
     _aliveCount = 0;
@@ -261,6 +297,7 @@ class ServerProvider extends ChangeNotifier {
   Future<void> clearCachedServers() async {
     _servers = const [];
     _lastScanAt = null;
+    _networkHintActive = false;
     _recomputeCounters();
     await storage.saveServers(const []);
     notifyListeners();

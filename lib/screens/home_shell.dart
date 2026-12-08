@@ -44,7 +44,12 @@ class _HomeShellState extends State<HomeShell> {
     _updateDialogOpen = true;
     updateProv.markLaunchPopupShown();
     try {
-      await UpdateService.showUpdateAvailableDialog(context, info);
+      await UpdateService.showUpdateAvailableDialog(
+        context,
+        info,
+        onNavigateToUpdate: () => _openSettings(focusUpdates: true),
+        onSkipVersion: () => updateProv.skipVersion(info.latestVersion),
+      );
     } finally {
       _updateDialogOpen = false;
     }
@@ -73,6 +78,8 @@ class _HomeShellState extends State<HomeShell> {
 
     if (serverProv.servers.isEmpty) {
       await serverProv.quickDiscoverIfEmpty(timeoutMs: settings.scanTimeoutMs);
+    } else {
+      unawaited(serverProv.verifyCachedNetworkReachability());
     }
     if (!mounted) return;
     if (serverProv.enabledCatalogServers.isNotEmpty &&
@@ -102,9 +109,11 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  void _openSettings() {
+  void _openSettings({bool focusUpdates = false}) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsScreen(focusUpdatesSection: focusUpdates),
+      ),
     );
   }
 
@@ -168,7 +177,40 @@ class _HomeShellState extends State<HomeShell> {
     );
 
     if (wide) {
-      return Scaffold(
+      return CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+              _openSearch,
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+              _openSearch,
+          const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
+              _selectTab(0),
+          const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
+              _selectTab(1),
+          const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
+              _selectTab(2),
+          const SingleActivator(LogicalKeyboardKey.digit4, control: true): () =>
+              _selectTab(3),
+          const SingleActivator(LogicalKeyboardKey.digit5, control: true): () =>
+              _selectTab(4),
+          const SingleActivator(LogicalKeyboardKey.digit6, control: true): () =>
+              _selectTab(5),
+          const SingleActivator(LogicalKeyboardKey.digit7, control: true): () =>
+              _selectTab(6),
+        },
+        child: Focus(
+          autofocus: true,
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.slash &&
+                FocusManager.instance.primaryFocus?.context?.widget
+                    is! EditableText) {
+              _openSearch();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Scaffold(
         extendBodyBehindAppBar: true,
         body: GlassBackdrop(
           child: Stack(
@@ -267,6 +309,8 @@ class _HomeShellState extends State<HomeShell> {
             ),
             ],
           ),
+        ),
+      ),
         ),
       );
     }

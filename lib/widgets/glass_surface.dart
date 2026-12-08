@@ -1023,7 +1023,7 @@ class ScenixLogoMark extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Transform.scale(
-        scale: 1.24,
+        scale: 1.18,
         child: Image.asset(
           'assets/images/app_logo.png',
           fit: BoxFit.cover,

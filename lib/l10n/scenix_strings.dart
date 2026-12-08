@@ -68,5 +68,10 @@ class ScenixStrings {
       isBn ? 'সর্বশেষ ভার্সন চালু আছে' : 'You Are Up to Date';
   String get downloadUpdate =>
       isBn ? 'আপডেট ডাউনলোড করুন' : 'Download Update';
+  String get updateNow => isBn ? 'এখনই আপডেট করুন' : 'Update Now';
+  String get skipVersion => isBn ? 'এই ভার্সন বাদ দিন' : 'Skip This Version';
+  String get cancelLabel => isBn ? 'বাতিল' : 'Cancel';
   String get later => isBn ? 'পরে দেখব' : 'Later';
+  String get backupRestoreTitle =>
+      isBn ? 'ব্যাকআপ ও রিস্টোর (.json)' : 'Backup & Restore (.json)';
 }

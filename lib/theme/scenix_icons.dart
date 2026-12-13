@@ -41,6 +41,7 @@ abstract final class ScenixIcons {
   static const IconData volumeOff = LucideIcons.volumeX;
   static const IconData brightness = LucideIcons.sunMedium;
   static const IconData aspectRatio = LucideIcons.maximize2;
+  static const IconData rotateScreen = LucideIcons.rotateCw;
   static const IconData lock = LucideIcons.lock;
   static const IconData unlock = LucideIcons.lockOpen;
   static const IconData subtitles = LucideIcons.captions;

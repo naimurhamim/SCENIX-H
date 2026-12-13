@@ -78,6 +78,56 @@ class LibraryProvider extends ChangeNotifier {
     await storage.saveWatchHistory(next);
   }
 
+  /// Records external player playback (VLC, MX Player, MPV, PotPlayer, Nova, Web)
+  /// into Watch History immediately upon launch, preserving any prior timestamp.
+  Future<void> recordExternalLaunch({
+    required MediaItem mediaItem,
+    required String streamUrl,
+    required String serverName,
+    required String playerName,
+    String? episodeTitle,
+    int? seasonNumber,
+    int? episodeNumber,
+  }) async {
+    final matchKey = _canonicalMediaKey(mediaItem);
+    final id = WatchHistoryEntry.buildEntryId(
+      matchKey: matchKey,
+      seasonNumber: seasonNumber,
+      episodeNumber: episodeNumber,
+    );
+
+    WatchHistoryEntry? existing;
+    for (final e in _history) {
+      if (e.id == id) {
+        existing = e;
+        break;
+      }
+    }
+
+    final entry = WatchHistoryEntry(
+      id: id,
+      mediaMatchKey: matchKey,
+      mediaItem: mediaItem,
+      streamUrl: streamUrl,
+      serverName: serverName,
+      episodeTitle: episodeTitle ?? existing?.episodeTitle,
+      seasonNumber: seasonNumber,
+      episodeNumber: episodeNumber,
+      positionSeconds: existing?.positionSeconds ?? 0,
+      durationSeconds: existing?.durationSeconds ?? 0,
+      updatedAt: DateTime.now(),
+      playerName: playerName,
+    );
+
+    final next = [
+      entry,
+      ..._history.where((e) => e.id != id),
+    ].take(100).toList();
+    _history = next;
+    notifyListeners();
+    await storage.saveWatchHistory(next);
+  }
+
   /// Returns the latest playback checkpoint matching [item] across servers.
   WatchHistoryEntry? latestForMedia(MediaItem item) {
     final targetKey = _canonicalMediaKey(item);

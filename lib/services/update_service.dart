@@ -54,7 +54,7 @@ class UpdateService {
       'https://github.com/$repoOwner/$repoName/releases';
   static const String latestApiUrl =
       'https://api.github.com/repos/$repoOwner/$repoName/releases/latest';
-  static const String fallbackVersion = '1.0.5';
+  static const String fallbackVersion = '1.0.6';
 
   /// Compares two semantic version strings (e.g. "v1.2.0" vs "1.0.0+1").
   static bool isNewerVersion(String latestRaw, String currentRaw) {

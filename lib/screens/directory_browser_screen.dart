@@ -102,10 +102,28 @@ class _DirectoryBrowserScreenState extends State<DirectoryBrowserScreen> {
           .toList(),
     );
 
+    final dirMedia = MediaItem(
+      id: 'dir_${video.url.hashCode}',
+      matchKey: MediaFilenameParser.normalizedMatchKey(
+        parsed.cleanTitle,
+        parsed.year,
+      ),
+      title: parsed.cleanTitle,
+      year: parsed.year,
+      kind: (parsed.season != null || parsed.episode != null)
+          ? MediaKind.series
+          : MediaKind.movie,
+      quality: parsed.quality,
+      sources: [source],
+    );
+
     PlayerPickerSheet.show(
       context,
       title: parsed.cleanTitle,
       sources: [source],
+      mediaItem: dirMedia,
+      seasonNumber: parsed.season,
+      episodeNumber: parsed.episode,
     );
   }
 

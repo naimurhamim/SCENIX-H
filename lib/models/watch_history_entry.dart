@@ -14,6 +14,7 @@ class WatchHistoryEntry {
     required this.positionSeconds,
     required this.durationSeconds,
     required this.updatedAt,
+    this.playerName,
   });
 
   final String id;
@@ -27,6 +28,9 @@ class WatchHistoryEntry {
   final int positionSeconds;
   final int durationSeconds;
   final DateTime updatedAt;
+  final String? playerName;
+
+  bool get playedExternally => playerName != null && playerName!.isNotEmpty;
 
   /// Canonical key grouping an item/episode cleanly across BDIX mirrors.
   static String buildEntryId({
@@ -91,6 +95,7 @@ class WatchHistoryEntry {
     int? positionSeconds,
     int? durationSeconds,
     DateTime? updatedAt,
+    String? playerName,
   }) {
     return WatchHistoryEntry(
       id: id ?? this.id,
@@ -104,6 +109,7 @@ class WatchHistoryEntry {
       positionSeconds: positionSeconds ?? this.positionSeconds,
       durationSeconds: durationSeconds ?? this.durationSeconds,
       updatedAt: updatedAt ?? this.updatedAt,
+      playerName: playerName ?? this.playerName,
     );
   }
 
@@ -119,6 +125,7 @@ class WatchHistoryEntry {
         'positionSeconds': positionSeconds,
         'durationSeconds': durationSeconds,
         'updatedAt': updatedAt.toIso8601String(),
+        if (playerName != null) 'playerName': playerName,
       };
 
   factory WatchHistoryEntry.fromJson(Map<String, dynamic> json) {
@@ -144,6 +151,7 @@ class WatchHistoryEntry {
       updatedAt: json['updatedAt'] != null
           ? (DateTime.tryParse(json['updatedAt'].toString()) ?? DateTime.now())
           : DateTime.now(),
+      playerName: json['playerName']?.toString(),
     );
   }
 }

@@ -319,6 +319,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                   ?.copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),
+                          if (entry.playedExternally) ...[
+                            const SizedBox(width: 8),
+                            DubSubBadge(
+                              label: entry.playerName!.toUpperCase(),
+                              icon: ScenixIcons.externalLink,
+                              isCyan: true,
+                            ),
+                          ],
                           if (entry.episodeBadge.isNotEmpty) ...[
                             const SizedBox(width: 8),
                             DubSubBadge(label: entry.episodeBadge, isCyan: true),
@@ -339,23 +347,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           if (entry.episodeTitle != null &&
                               entry.episodeTitle!.isNotEmpty)
                             entry.episodeTitle!,
-                          '${formatPlayerDuration(Duration(seconds: entry.positionSeconds))} / ${formatPlayerDuration(Duration(seconds: entry.durationSeconds))}',
+                          if (entry.durationSeconds > 0)
+                            '${formatPlayerDuration(Duration(seconds: entry.positionSeconds))} / ${formatPlayerDuration(Duration(seconds: entry.durationSeconds))}'
+                          else if (entry.playedExternally)
+                            'Played in ${entry.playerName}',
                           entry.serverName,
                         ].join(' • '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: entry.progressFraction,
-                          minHeight: 4,
-                          color: entry.isCompleted ? c.success : c.primary,
-                          backgroundColor: c.border,
+                      if (entry.durationSeconds > 0) ...[
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: entry.progressFraction,
+                            minHeight: 4,
+                            color: entry.isCompleted ? c.success : c.primary,
+                            backgroundColor: c.border,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

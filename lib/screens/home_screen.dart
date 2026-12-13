@@ -95,6 +95,7 @@ class HomeScreen extends StatelessWidget {
         context,
         title: hydrated.title,
         sources: sources,
+        mediaItem: hydrated,
       );
       return;
     }

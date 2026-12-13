@@ -45,6 +45,71 @@ void main() {
     final roundtrip = WatchHistoryEntry.fromJson(halfway.toJson());
     expect(roundtrip.mediaItem.title, 'Interstellar');
     expect(roundtrip.positionSeconds, 1800);
+    expect(roundtrip.playedExternally, isFalse);
+
+    final externalEntry = halfway.copyWith(playerName: 'VLC Media Player');
+    expect(externalEntry.playedExternally, isTrue);
+    final extRoundtrip = WatchHistoryEntry.fromJson(externalEntry.toJson());
+    expect(extRoundtrip.playerName, 'VLC Media Player');
+    expect(extRoundtrip.playedExternally, isTrue);
+  });
+
+  test('LibraryProvider.recordExternalLaunch saves VLC/MX entries & preserves checkpoints',
+      () async {
+    final storage = StorageService();
+    final lib = LibraryProvider(storage: storage);
+    await lib.init();
+
+    const movie = MediaItem(
+      id: 'ext_1',
+      matchKey: 'dune_part_two_2024',
+      title: 'Dune: Part Two',
+      kind: MediaKind.movie,
+      year: '2024',
+    );
+
+    // Cold launch in VLC records history without polluting Continue Watching.
+    await lib.recordExternalLaunch(
+      mediaItem: movie,
+      streamUrl: 'http://bdix/dune2.mkv',
+      serverName: 'Circle FTP',
+      playerName: 'VLC Media Player',
+    );
+    expect(lib.history.length, 1);
+    expect(lib.history.first.playedExternally, isTrue);
+    expect(lib.history.first.playerName, 'VLC Media Player');
+    expect(lib.continueWatching, isEmpty);
+
+    // Launch with an existing in-progress checkpoint keeps prior timestamp intact.
+    const series = MediaItem(
+      id: 'ext_2',
+      matchKey: 'severance_2022',
+      title: 'Severance',
+      kind: MediaKind.series,
+      year: '2022',
+    );
+    await lib.recordPlayback(
+      mediaItem: series,
+      streamUrl: 'http://bdix/sev_s01e03.mkv',
+      serverName: 'Circle FTP',
+      positionSeconds: 420,
+      durationSeconds: 3000,
+      episodeTitle: 'In Perpetuity',
+      seasonNumber: 1,
+      episodeNumber: 3,
+    );
+    await lib.recordExternalLaunch(
+      mediaItem: series,
+      streamUrl: 'http://bdix/sev_s01e03.mkv',
+      serverName: 'Circle FTP',
+      playerName: 'MX Player Pro',
+      seasonNumber: 1,
+      episodeNumber: 3,
+    );
+    expect(lib.history.first.playerName, 'MX Player Pro');
+    expect(lib.history.first.positionSeconds, 420);
+    expect(lib.history.first.durationSeconds, 3000);
+    expect(lib.history.first.episodeBadge, 'S01 E03');
   });
 
   test('LibraryProvider tracks playback across servers and watched episodes', () async {

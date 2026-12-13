@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../models/app_settings.dart';
 import '../models/media_item.dart';
 import '../providers/download_provider.dart';
+import '../providers/library_provider.dart';
 import '../providers/server_provider.dart';
 import '../providers/settings_provider.dart';
 import '../screens/in_app_player_screen.dart';
@@ -14,6 +17,7 @@ import '../services/external_player_service.dart';
 import '../services/m3u_exporter.dart';
 import '../theme/scenix_icons.dart';
 import '../theme/scenix_tokens.dart';
+import '../utils/media_filename_parser.dart';
 import 'glass_surface.dart';
 import 'web_video_player.dart';
 
@@ -144,6 +148,46 @@ class _PlayerPickerSheetState extends State<PlayerPickerSheet> {
     return subs[_selectedSubIndex].url;
   }
 
+  String? get _activeEpisodeTitle {
+    if (widget.playlistEpisodes.isNotEmpty &&
+        _episodeIndexValid) {
+      return widget.playlistEpisodes[widget.currentEpisodeIndex].title;
+    }
+    return null;
+  }
+
+  bool get _episodeIndexValid =>
+      widget.currentEpisodeIndex >= 0 &&
+      widget.currentEpisodeIndex < widget.playlistEpisodes.length;
+
+  void _recordExternalHistory(String playerLabel, StreamSource src) {
+    try {
+      final library = context.read<LibraryProvider>();
+      final item = widget.mediaItem ??
+          MediaItem(
+            id: 'ext_${src.streamUrl.hashCode}',
+            matchKey: MediaFilenameParser.normalizedMatchKey(widget.title),
+            title: widget.title,
+            kind: (widget.seasonNumber != null || widget.episodeNumber != null)
+                ? MediaKind.series
+                : MediaKind.movie,
+            quality: src.quality,
+            sources: widget.sources,
+          );
+      unawaited(
+        library.recordExternalLaunch(
+          mediaItem: item,
+          streamUrl: src.streamUrl,
+          serverName: src.serverName,
+          playerName: playerLabel,
+          episodeTitle: _activeEpisodeTitle,
+          seasonNumber: widget.seasonNumber,
+          episodeNumber: widget.episodeNumber,
+        ),
+      );
+    } catch (_) {}
+  }
+
   Future<void> _launchWithPlayer(PreferredPlayer player) async {
     final src = _activeSource;
     if (src == null || src.streamUrl.isEmpty) return;
@@ -175,6 +219,7 @@ class _PlayerPickerSheetState extends State<PlayerPickerSheet> {
     }
 
     if (player == PreferredPlayer.builtInWeb) {
+      _recordExternalHistory(player.label, src);
       final proxied = transport.resolveStreamUrl(src.streamUrl);
       final subVtt = _effectiveSubtitleUrl != null
           ? transport.resolveSubtitleVttUrl(_effectiveSubtitleUrl!)
@@ -187,12 +232,17 @@ class _PlayerPickerSheetState extends State<PlayerPickerSheet> {
         rawStreamUrl: src.streamUrl,
         subtitles: src.subtitles,
         selectedSubtitleVttUrl: subVtt,
-        onOpenExternalVlc: () => playerService.launch(
-          streamUrl: src.streamUrl,
-          title: widget.title,
-          player: PreferredPlayer.vlc,
-          subtitleUrl: _effectiveSubtitleUrl,
-        ),
+        onOpenExternalVlc: () async {
+          final res = await playerService.launch(
+            streamUrl: src.streamUrl,
+            title: widget.title,
+            player: PreferredPlayer.vlc,
+            subtitleUrl: _effectiveSubtitleUrl,
+          );
+          if (res.success) {
+            _recordExternalHistory(PreferredPlayer.vlc.label, src);
+          }
+        },
       );
       return;
     }
@@ -204,6 +254,9 @@ class _PlayerPickerSheetState extends State<PlayerPickerSheet> {
       player: player,
       subtitleUrl: _effectiveSubtitleUrl,
     );
+    if (outcome.success) {
+      _recordExternalHistory(player.label, src);
+    }
     if (!mounted) return;
     setState(() => _launching = false);
     messenger.showSnackBar(SnackBar(content: Text(outcome.message)));
@@ -529,6 +582,9 @@ class _PlayerPickerSheetState extends State<PlayerPickerSheet> {
                           streamUrl: src.streamUrl,
                           subtitleUrl: _effectiveSubtitleUrl,
                         );
+                        if (ok) {
+                          _recordExternalHistory('M3U Playlist', src);
+                        }
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(

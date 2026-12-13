@@ -32,7 +32,7 @@
     </a>
     &nbsp;
     <a href="https://github.com/naimurhamim/SCENIX-H/releases/latest">
-      <img src="https://img.shields.io/badge/Download-Android%20APKs-0F172A?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APKs" />
+      <img src="https://img.shields.io/badge/Download-Android%20APK-0F172A?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
     </a>
   </p>
 
@@ -123,9 +123,10 @@ Local ISPs in Bangladesh run ultra-fast **BDIX** FTP indexes, `CircleFTP` archiv
 | **Pro Infinite Scroll & Category Pagination** | Server-side category routing (`CircleFTP` `category=<id>`) with O(1) incremental deduplication (`54,000+` archive scope support) and streaming batches without scroll stutter. |
 | **Hybrid Instant Search** | `0ms` local BDIX prefix/fuzzy matching paired with `200ms`-debounced TMDB autocomplete cards featuring mini posters and `ON BDIX` availability indicators. |
 | **100% Ad-Free Live TV & IPTV** | Auto-discovers LAN BDIX TV panels (`/api/channels`, `/channels.json`) plus 10 curated `iptv-org` playlists (`Bangladesh`, `Bengali`, `Movies`, `Sports`, `News`, `Kids`, `Anime`, etc.) with multi-mirror failover and local `.m3u` / `.m3u8` import. |
-| **MX-Style Player & Downloads** | Native `media_kit` playback with dual-audio switching, 200% software boost, vertical swipe brightness/volume, double-tap seek, playback speed/aspect cycling, OpenSubtitles auto-fetch (`বাংলা`, `English`, `Hindi`), external launchers (`VLC`, `MPV`, `PotPlayer`, `MX Player`), and fast local downloads. |
+| **MX-Style Player & Auto-Rotate** | Native `media_kit` playback with automatic mobile landscape + immersive fullscreen on launch, HUD 1-tap `Portrait`/`Landscape` toggle, dual-audio switching, 200% software boost, vertical swipe brightness/volume, double-tap seek, OpenSubtitles auto-fetch (`বাংলা`, `English`, `Hindi`), and fast local downloads. |
+| **External Players & Watch History** | Launch streams in `VLC`, `MX Player`, `MPV`, `PotPlayer`, `Nova`, `Built-in Web`, or `.m3u Playlist` — every external launch is recorded automatically in **Library &rarr; History** with a player badge while keeping **Continue Watching** clutter-free. |
 | **Apple Liquid Glass & Bilingual UI** | System-synced **Black+Crimson** (Dark) & **White+Crimson** (Light) themes, specular cut-glass bevel rims, tactile spring press rebound, desktop cursor spotlight, sliding nav capsule, and **English / বাংলা** UI switcher. |
-| **In-App Auto-Updater & Re-Install** | Silently checks [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases) on launch, pops up release notes with **Skip This Version**, navigates **Download Update** directly to Settings, streams binary downloads with live `%` & speed, and auto-runs silent Windows `Setup.exe` reinstall or Android CPU-ABI APK install. |
+| **Shorebird OTA & In-App Auto-Updater** | Bundled with **Shorebird OTA** (Android &amp; Windows) for instant Dart/UI patches without full reinstalls, plus silent [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases) checks on startup with automatic Windows `Setup.exe` &amp; Android APK upgrades. |
 | **JSON Backup & Desktop Productivity** | Export/restore Watchlist, Watch History, Custom Servers & Live TV state via `.json` (API keys redacted by default), navigate with `Ctrl+K` / `/` / `Ctrl+1..7`, and detect Wi-Fi/ISP switches with 1-tap **Quick Re-Scan**. |
 | **Zero Bundled Secrets (BYOK)** | Works immediately with `BDIX`, keyless `Cinemeta`, and `Jikan`. Optional keys (`TMDB`, `OMDb`, `TasteDive`, `Watchmode`) are configured in **Settings** and stored locally on device only. |
 
@@ -133,17 +134,14 @@ Local ISPs in Bangladesh run ultra-fast **BDIX** FTP indexes, `CircleFTP` archiv
 
 ## Download & Installation
 
-Grab pre-built **`v1.0.5`** binaries directly from **[GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases/tag/v1.0.5)**:
+Grab pre-built **`v1.0.6`** binaries (with **Shorebird OTA** enabled) directly from **[GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases/tag/v1.0.6)**:
 
 | Platform | Package | Size | Quick Start |
 |---|---|---|---|
-| **Windows 10 / 11 (x64)** *(Recommended)* | [`SCENIX-H-v1.0.5-Setup.exe`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-Setup.exe) | **26.24 MB** | Standard Windows installer with Desktop/Start Menu shortcuts, Uninstaller & seamless silent auto-updates. |
-| **Windows 10 / 11 (Portable)** | [`SCENIX-H-v1.0.5-windows-x64.zip`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-windows-x64.zip) | **34.65 MB** | Extract anywhere &rarr; double-click `SCENIX-H.exe` (no installation needed). |
-| **Android `arm64-v8a`** *(Recommended)* | [`SCENIX-H-v1.0.5-arm64-v8a.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-arm64-v8a.apk) | **32.57 MB** | Compact build for modern 64-bit Android smartphones (~66% smaller than Universal). |
-| **Android `armeabi-v7a`** | [`SCENIX-H-v1.0.5-armeabi-v7a.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-armeabi-v7a.apk) | **29.62 MB** | Split build for legacy 32-bit Android phones. |
-| **Android `x86_64`** | [`SCENIX-H-v1.0.5-x86_64.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-x86_64.apk) | **37.26 MB** | Emulators &amp; ChromeOS / x86_64 Android devices. |
-| **Android Universal** | [`SCENIX-H-v1.0.5-universal.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.5/SCENIX-H-v1.0.5-universal.apk) | **94.59 MB** | Single APK compatible with every Android CPU architecture. |
-| **All Releases** | [Latest Release Page](https://github.com/naimurhamim/SCENIX-H/releases/latest) | — | View full changelog, SHA-256 digests, and release history. |
+| **Windows 10 / 11 (x64)** *(Recommended)* | [`SCENIX-H-v1.0.6-Setup.exe`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.6/SCENIX-H-v1.0.6-Setup.exe) | **27.58 MB** | Standard Windows installer with Desktop/Start Menu shortcuts, Uninstaller &amp; Shorebird OTA + seamless silent auto-updates. |
+| **Windows 10 / 11 (Portable)** | [`SCENIX-H-v1.0.6-windows-x64.zip`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.6/SCENIX-H-v1.0.6-windows-x64.zip) | **36.46 MB** | Extract anywhere &rarr; double-click `SCENIX-H.exe` (no installation needed). |
+| **Android Universal APK** *(Shorebird OTA)* | [`SCENIX-H-v1.0.6-universal.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.6/SCENIX-H-v1.0.6-universal.apk) | **105.08 MB** | Universal APK for all Android ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) with Shorebird OTA patch support. |
+| **All Releases** | [Latest Release Page](https://github.com/naimurhamim/SCENIX-H/releases/latest) | — | View full changelog and release history. |
 
 > **Tip:** Once connected to your home/office ISP Wi-Fi, open the **Servers** tab (or click **Scan All BDIX** on Home) to index live BDIX media & TV servers reachable from your network.
 
@@ -171,7 +169,8 @@ No keys are required to browse, search, play, or download from BDIX servers (`Ci
 
 SCENIX-H includes an end-to-end updater wired directly to [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases):
 
-- **Hidden Background Launch Check:** Silently queries [`releases/latest`](https://api.github.com/repos/naimurhamim/SCENIX-H/releases/latest) on startup without slowing boot and compares semantic versions (`v1.0.5` vs `v1.1.0`).
+- **Shorebird OTA Patches:** Android &amp; Windows releases (`1.0.6+6`) include Shorebird (`flutter_version: 3.41.6`) so lightweight UI &amp; Dart bugfixes ship via `shorebird patch` without downloading a full installer.
+- **Hidden Background Launch Check:** Silently queries [`releases/latest`](https://api.github.com/repos/naimurhamim/SCENIX-H/releases/latest) on startup without slowing boot and compares semantic versions (`v1.0.6` vs `v1.1.0`).
 - **Popup & Direct Update Navigation:** When a newer release exists (and isn't marked **Skip This Version**), the Liquid Glass **New Update Available** dialog appears; clicking **Download Update** navigates straight to **Settings &rarr; App Updates & Version** with the card highlighted.
 - **In-App Streaming Download & Auto Re-Install:**
   - Tapping **Update Now** downloads the exact binary inside the app with live percentage, `MB`, speed (`MB/s`), and **Cancel** control.
@@ -213,13 +212,12 @@ flutter test --no-pub
 Build native release binaries:
 
 ```bash
-# Android Split & Universal Release APKs
-flutter build apk --release --split-per-abi
-flutter build apk --release
+# Android Universal APK with Shorebird OTA
+shorebird release android --artifact apk --flutter-version=3.41.6
 
-# Windows x64 Release EXE & Inno Setup Installer
-flutter build windows --release
-iscc /DMyAppVersion=1.0.5 windows\installer\scenix_h_setup.iss
+# Windows x64 Release EXE with Shorebird OTA & Inno Setup Installer
+shorebird release windows --flutter-version=3.41.6
+iscc /DMyAppVersion=1.0.6 windows\installer\scenix_h_setup.iss
 ```
 
 </details>

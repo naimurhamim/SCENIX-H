@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart' as mk;
@@ -79,6 +80,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
 
   bool _playing = true;
   bool _buffering = true;
+  bool _isLandscape = true;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   Duration _buffer = Duration.zero;
@@ -151,9 +153,50 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     return null;
   }
 
+  bool get _isMobilePlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  Future<void> _enterMobilePlaybackOrientation() async {
+    try {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } catch (_) {}
+  }
+
+  Future<void> _restoreSystemOrientation() async {
+    try {
+      await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } catch (_) {}
+  }
+
+  Future<void> _toggleOrientation() async {
+    final nextLandscape = !_isLandscape;
+    setState(() => _isLandscape = nextLandscape);
+    try {
+      await SystemChrome.setPreferredOrientations(
+        nextLandscape
+            ? const [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ]
+            : const [DeviceOrientation.portraitUp],
+      );
+    } catch (_) {}
+    _flashBanner(nextLandscape ? 'Landscape' : 'Portrait');
+  }
+
   @override
   void initState() {
     super.initState();
+    if (_isMobilePlatform) {
+      unawaited(_enterMobilePlaybackOrientation());
+    }
     _activeSources = List<StreamSource>.from(widget.sources);
     _sourceIndex = widget.initialSourceIndex.clamp(
       0,
@@ -502,6 +545,9 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   @override
   void dispose() {
     unawaited(_persistPosition());
+    if (_isMobilePlatform) {
+      unawaited(_restoreSystemOrientation());
+    }
     _hudTimer?.cancel();
     _bannerTimer?.cancel();
     _tapAccumTimer?.cancel();
@@ -826,12 +872,35 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
 
   Future<void> _launchExternalVlc() async {
     final svc = context.read<ExternalPlayerService>();
+    final src = _currentSource;
     final outcome = await svc.launch(
-      streamUrl: _currentSource.streamUrl,
+      streamUrl: src.streamUrl,
       title: _activeTitle,
       player: PreferredPlayer.vlc,
       subtitleUrl: _activeExternalSubUrl,
     );
+    if (outcome.success && !widget.isLiveStream && _library != null) {
+      final fallbackKey = _activeTitle.trim().toLowerCase();
+      final item = widget.mediaItem ??
+          MediaItem(
+            id: 'ext_${src.streamUrl.hashCode}',
+            matchKey: fallbackKey,
+            title: _activeTitle,
+            kind: MediaKind.movie,
+            sources: _activeSources,
+          );
+      unawaited(
+        _library!.recordExternalLaunch(
+          mediaItem: item,
+          streamUrl: src.streamUrl,
+          serverName: src.serverName,
+          playerName: PreferredPlayer.vlc.label,
+          episodeTitle: _activeEpisodeTitle,
+          seasonNumber: widget.seasonNumber,
+          episodeNumber: _activeEpisodeNumber,
+        ),
+      );
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(outcome.message)));
@@ -2043,6 +2112,14 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                                     label: _aspectMode.label.split(' ').first,
                                     onTap: _cycleAspectRatio,
                                   ),
+                                  if (_isMobilePlatform)
+                                    GlassPillButton(
+                                      icon: ScenixIcons.rotateScreen,
+                                      label: _isLandscape
+                                          ? 'Portrait'
+                                          : 'Landscape',
+                                      onTap: _toggleOrientation,
+                                    ),
                                 ],
                               ),
                             ],

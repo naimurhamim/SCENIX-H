@@ -81,6 +81,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   bool _playing = true;
   bool _buffering = true;
   bool _isLandscape = true;
+  late final DesktopFullscreenController _desktopFullscreen;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   Duration _buffer = Duration.zero;
@@ -158,6 +159,25 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  bool get _isDesktopPlatform =>
+      isDesktopPlayerPlatform(defaultTargetPlatform, isWeb: kIsWeb);
+
+  Future<void> _toggleDesktopFullscreen() async {
+    await _desktopFullscreen.toggle();
+    if (!mounted) return;
+    setState(() {});
+    _flashBanner(
+      _desktopFullscreen.isFullscreen ? 'Borderless Fullscreen' : 'Windowed',
+    );
+  }
+
+  Future<void> _exitDesktopFullscreen({bool showBanner = true}) async {
+    final exited = await _desktopFullscreen.exit();
+    if (!exited || !mounted) return;
+    setState(() {});
+    if (showBanner) _flashBanner('Windowed');
+  }
+
   Future<void> _enterMobilePlaybackOrientation() async {
     try {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -194,6 +214,11 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _desktopFullscreen = DesktopFullscreenController(
+      enabled: _isDesktopPlatform,
+      onEnter: defaultEnterNativeFullscreen,
+      onExit: defaultExitNativeFullscreen,
+    );
     if (_isMobilePlatform) {
       unawaited(_enterMobilePlaybackOrientation());
     }
@@ -545,6 +570,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   @override
   void dispose() {
     unawaited(_persistPosition());
+    _desktopFullscreen.exitIfActive();
     if (_isMobilePlatform) {
       unawaited(_restoreSystemOrientation());
     }
@@ -605,7 +631,11 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   void _handleDoubleTap(double viewportWidth) {
     if (_locked || _doubleTapDownPos == null) return;
     if (widget.isLiveStream) {
-      _player.playOrPause();
+      if (_isDesktopPlatform) {
+        unawaited(_toggleDesktopFullscreen());
+      } else {
+        _player.playOrPause();
+      }
       return;
     }
     final x = _doubleTapDownPos!.dx;
@@ -629,6 +659,8 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
       _tapAccumTimer = Timer(const Duration(milliseconds: 850), () {
         if (mounted) setState(() => _rightTapAccumSec = 0);
       });
+    } else if (_isDesktopPlatform) {
+      unawaited(_toggleDesktopFullscreen());
     } else {
       _player.playOrPause();
       _flashBanner(_playing ? 'Paused' : 'Playing');
@@ -703,10 +735,25 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     final key = event.logicalKey;
 
     if (key == LogicalKeyboardKey.escape) {
+      if (_desktopFullscreen.isFullscreen) {
+        unawaited(_exitDesktopFullscreen());
+        return KeyEventResult.handled;
+      }
+      _desktopFullscreen.exitIfActive();
       Navigator.of(context).pop();
       return KeyEventResult.handled;
     }
     if (_locked) return KeyEventResult.ignored;
+
+    if (_isDesktopPlatform &&
+        event is KeyDownEvent &&
+        (key == LogicalKeyboardKey.keyF ||
+            key == LogicalKeyboardKey.f11 ||
+            (key == LogicalKeyboardKey.enter &&
+                HardwareKeyboard.instance.isAltPressed))) {
+      unawaited(_toggleDesktopFullscreen());
+      return KeyEventResult.handled;
+    }
 
     if (widget.isLiveStream && widget.liveChannels.length > 1) {
       if (key == LogicalKeyboardKey.pageUp) {
@@ -767,7 +814,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
       _toggleMute();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.keyC) {
+    if (!_isDesktopPlatform && key == LogicalKeyboardKey.keyC) {
       _cycleAspectRatio();
       return KeyEventResult.handled;
     }
@@ -1407,8 +1454,26 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
             final vw = constraints.maxWidth;
             final vh = constraints.maxHeight;
 
-            return Stack(
-              fit: StackFit.expand,
+            return MouseRegion(
+              cursor: (_isDesktopPlatform &&
+                      !_showHud &&
+                      !_locked &&
+                      _playing)
+                  ? SystemMouseCursors.none
+                  : MouseCursor.defer,
+              onHover: _isDesktopPlatform
+                  ? (event) {
+                      if (_locked || event.delta.distanceSquared <= 4.0) {
+                        return;
+                      }
+                      if (!_showHud) {
+                        setState(() => _showHud = true);
+                      }
+                      _scheduleHudAutoHide();
+                    }
+                  : null,
+              child: Stack(
+                fit: StackFit.expand,
               children: [
                 // 1. Hardware Video Output with Subtitle Styling
                 Center(
@@ -1758,7 +1823,10 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                               GlassCircleButton(
                                 icon: ScenixIcons.back,
                                 tooltip: 'Back',
-                                onTap: () => Navigator.of(context).pop(),
+                                onTap: () {
+                                  _desktopFullscreen.exitIfActive();
+                                  Navigator.of(context).pop();
+                                },
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -2107,19 +2175,36 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                                       ),
                                     ),
                                   ],
-                                  GlassPillButton(
-                                    icon: ScenixIcons.aspectRatio,
-                                    label: _aspectMode.label.split(' ').first,
-                                    onTap: _cycleAspectRatio,
-                                  ),
-                                  if (_isMobilePlatform)
+                                  if (_isDesktopPlatform)
                                     GlassPillButton(
-                                      icon: ScenixIcons.rotateScreen,
-                                      label: _isLandscape
-                                          ? 'Portrait'
-                                          : 'Landscape',
-                                      onTap: _toggleOrientation,
+                                      icon: _desktopFullscreen.isFullscreen
+                                          ? ScenixIcons.exitFullscreen
+                                          : ScenixIcons.fullscreen,
+                                      label: _desktopFullscreen.isFullscreen
+                                          ? 'Windowed'
+                                          : 'Fullscreen',
+                                      selected: _desktopFullscreen.isFullscreen,
+                                      onTap: () => unawaited(
+                                        _toggleDesktopFullscreen(),
+                                      ),
+                                    )
+                                  else ...[
+                                    GlassPillButton(
+                                      icon: ScenixIcons.aspectRatio,
+                                      label: _aspectMode.label.split(' ').first,
+                                      onTap: _cycleAspectRatio,
                                     ),
+                                    if (_isMobilePlatform) ...[
+                                      const SizedBox(width: 6),
+                                      GlassPillButton(
+                                        icon: ScenixIcons.rotateScreen,
+                                        label: _isLandscape
+                                            ? 'Portrait'
+                                            : 'Landscape',
+                                        onTap: _toggleOrientation,
+                                      ),
+                                    ],
+                                  ],
                                 ],
                               ),
                             ],
@@ -2130,6 +2215,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                   ),
                 ],
               ],
+            ),
             );
           },
         ),

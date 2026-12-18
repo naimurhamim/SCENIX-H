@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 /// Video aspect ratio / crop modes matching MX Player's Fit / Crop / Stretch cycle.
@@ -50,3 +52,81 @@ double clampVolumeBoost(double value) => value.clamp(0.0, 200.0);
 
 /// Clamps virtual brightness scrim level between 0.15 and 1.0.
 double clampPlayerBrightness(double value) => value.clamp(0.15, 1.0);
+
+/// Returns `true` when running natively on desktop OS platforms.
+bool isDesktopPlayerPlatform(TargetPlatform platform, {bool isWeb = false}) =>
+    !isWeb &&
+    (platform == TargetPlatform.windows ||
+        platform == TargetPlatform.macOS ||
+        platform == TargetPlatform.linux);
+
+/// Manages desktop borderless fullscreen state around native window callbacks.
+class DesktopFullscreenController {
+  DesktopFullscreenController({
+    required this.enabled,
+    required Future<void> Function() onEnter,
+    required Future<void> Function() onExit,
+  }) : _onEnter = onEnter,
+       _onExit = onExit;
+
+  final bool enabled;
+  final Future<void> Function() _onEnter;
+  final Future<void> Function() _onExit;
+
+  bool _isFullscreen = false;
+  bool _transitioning = false;
+
+  /// Whether borderless fullscreen mode is currently active.
+  bool get isFullscreen => _isFullscreen;
+
+  /// Enters borderless fullscreen once if enabled and not already fullscreen.
+  Future<bool> enter() async {
+    if (!enabled || _isFullscreen || _transitioning) return false;
+    _transitioning = true;
+    try {
+      await _onEnter();
+      _isFullscreen = true;
+      return true;
+    } finally {
+      _transitioning = false;
+    }
+  }
+
+  /// Exits borderless fullscreen if enabled and currently active.
+  Future<bool> exit() async {
+    if (!enabled || !_isFullscreen || _transitioning) return false;
+    _transitioning = true;
+    try {
+      await _onExit();
+      _isFullscreen = false;
+      return true;
+    } finally {
+      _transitioning = false;
+    }
+  }
+
+  /// Toggles borderless fullscreen and returns the resulting fullscreen state.
+  Future<bool> toggle() async {
+    if (!enabled) return false;
+    if (_isFullscreen) {
+      await exit();
+    } else {
+      await enter();
+    }
+    return _isFullscreen;
+  }
+
+  /// Consumes Escape key by exiting fullscreen when active; returns true if handled.
+  bool handleEscape() {
+    if (!enabled || !_isFullscreen) return false;
+    unawaited(exit());
+    return true;
+  }
+
+  /// Synchronously triggers exit if currently fullscreen (for dispose/back safety).
+  void exitIfActive() {
+    if (!enabled || !_isFullscreen) return;
+    _isFullscreen = false;
+    unawaited(_onExit());
+  }
+}

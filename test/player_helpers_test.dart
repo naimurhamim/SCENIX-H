@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scenix_h/utils/player_helpers.dart';
 
@@ -39,6 +40,79 @@ void main() {
 
     test('includes standard playback speeds from 0.5x to 2.0x', () {
       expect(kPlayerPlaybackSpeeds, containsAllInOrder([0.5, 1.0, 1.5, 2.0]));
+    });
+
+    test('detects native desktop platforms cleanly', () {
+      expect(isDesktopPlayerPlatform(TargetPlatform.windows), isTrue);
+      expect(isDesktopPlayerPlatform(TargetPlatform.macOS), isTrue);
+      expect(isDesktopPlayerPlatform(TargetPlatform.linux), isTrue);
+      expect(
+        isDesktopPlayerPlatform(TargetPlatform.windows, isWeb: true),
+        isFalse,
+      );
+      expect(isDesktopPlayerPlatform(TargetPlatform.android), isFalse);
+      expect(isDesktopPlayerPlatform(TargetPlatform.iOS), isFalse);
+    });
+
+    test('DesktopFullscreenController transitions and exits cleanly', () async {
+      var enterCount = 0;
+      var exitCount = 0;
+      final ctrl = DesktopFullscreenController(
+        enabled: true,
+        onEnter: () async => enterCount++,
+        onExit: () async => exitCount++,
+      );
+
+      expect(ctrl.isFullscreen, isFalse);
+      expect(ctrl.handleEscape(), isFalse);
+
+      // Entering twice only invokes callback once.
+      expect(await ctrl.enter(), isTrue);
+      expect(ctrl.isFullscreen, isTrue);
+      expect(await ctrl.enter(), isFalse);
+      expect(enterCount, 1);
+
+      // Toggle exits fullscreen cleanly.
+      expect(await ctrl.toggle(), isFalse);
+      expect(ctrl.isFullscreen, isFalse);
+      expect(exitCount, 1);
+
+      // Redundant exit is a no-op.
+      expect(await ctrl.exit(), isFalse);
+      expect(exitCount, 1);
+
+      // Escape exits active fullscreen, then becomes a no-op.
+      expect(await ctrl.toggle(), isTrue);
+      expect(ctrl.handleEscape(), isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(ctrl.isFullscreen, isFalse);
+      expect(ctrl.handleEscape(), isFalse);
+
+      // exitIfActive resets state and invokes exit once when active.
+      await ctrl.enter();
+      ctrl.exitIfActive();
+      expect(ctrl.isFullscreen, isFalse);
+      ctrl.exitIfActive();
+      expect(enterCount, 3);
+      expect(exitCount, 3);
+    });
+
+    test('DesktopFullscreenController is a safe no-op when disabled', () async {
+      var enterCount = 0;
+      var exitCount = 0;
+      final ctrl = DesktopFullscreenController(
+        enabled: false,
+        onEnter: () async => enterCount++,
+        onExit: () async => exitCount++,
+      );
+
+      expect(await ctrl.enter(), isFalse);
+      expect(await ctrl.toggle(), isFalse);
+      expect(ctrl.handleEscape(), isFalse);
+      ctrl.exitIfActive();
+      expect(ctrl.isFullscreen, isFalse);
+      expect(enterCount, 0);
+      expect(exitCount, 0);
     });
   });
 }

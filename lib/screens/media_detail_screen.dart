@@ -167,8 +167,12 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
     if (playable.isEmpty) {
       if (_item.seasons.isNotEmpty &&
           _item.seasons.first.episodes.isNotEmpty) {
-        final eps = _item.seasons.first.episodes;
-        _openPlayerForEpisode(eps, 0);
+        final firstSeason = _item.seasons.first;
+        _openPlayerForEpisode(
+          firstSeason.episodes,
+          0,
+          seasonNumber: firstSeason.seasonNumber,
+        );
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(

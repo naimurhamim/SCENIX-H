@@ -123,7 +123,8 @@ Local ISPs in Bangladesh run ultra-fast **BDIX** FTP indexes, `CircleFTP` archiv
 | **Pro Infinite Scroll & Category Pagination** | Server-side category routing (`CircleFTP` `category=<id>`) with O(1) incremental deduplication (`54,000+` archive scope support) and streaming batches without scroll stutter. |
 | **Hybrid Instant Search** | `0ms` local BDIX prefix/fuzzy matching paired with `200ms`-debounced TMDB autocomplete cards featuring mini posters and `ON BDIX` availability indicators. |
 | **100% Ad-Free Live TV & IPTV** | Auto-discovers LAN BDIX TV panels (`/api/channels`, `/channels.json`) plus 10 curated `iptv-org` playlists (`Bangladesh`, `Bengali`, `Movies`, `Sports`, `News`, `Kids`, `Anime`, etc.) with multi-mirror failover and local `.m3u` / `.m3u8` import. |
-| **MX-Style Player & Auto-Rotate** | Native `media_kit` playback with automatic mobile landscape + immersive fullscreen on launch, HUD 1-tap `Portrait`/`Landscape` toggle, dual-audio switching, 200% software boost, vertical swipe brightness/volume, double-tap seek, OpenSubtitles auto-fetch (`বাংলা`, `English`, `Hindi`), and fast local downloads. |
+| **MX-Style Player, Hold-to-2x & Borderless** | Native `media_kit` playback with Press &amp; Hold `2x` fast-forward, Windows borderless fullscreen (`F`/`F11`/double-click), mobile auto-rotate + 1-tap `Portrait`/`Landscape` toggle, dual-audio switching, 200% software boost, vertical swipe brightness/volume, double-tap seek, OpenSubtitles auto-fetch (`বাংলা`, `English`, `Hindi`), smart external-player failover, and fast local downloads. |
+| **QR Camera & LAN Device Sync** | Sync Watchlist, Watch History, Custom BDIX Servers, Live TV &amp; Settings directly over local Wi-Fi using **In-App Camera QR Scan** (Android), **1-Tap Auto-Discover**, or **6-Digit Sync Code** with **Smart Merge** &amp; zero cloud servers. |
 | **External Players & Watch History** | Launch streams in `VLC`, `MX Player`, `MPV`, `PotPlayer`, `Nova`, `Built-in Web`, or `.m3u Playlist` — every external launch is recorded automatically in **Library &rarr; History** with a player badge while keeping **Continue Watching** clutter-free. |
 | **Apple Liquid Glass & Bilingual UI** | System-synced **Black+Crimson** (Dark) & **White+Crimson** (Light) themes, specular cut-glass bevel rims, tactile spring press rebound, desktop cursor spotlight, sliding nav capsule, and **English / বাংলা** UI switcher. |
 | **Shorebird OTA & In-App Auto-Updater** | Bundled with **Shorebird OTA** (Android &amp; Windows) for instant Dart/UI patches without full reinstalls, plus silent [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases) checks on startup with automatic Windows `Setup.exe` &amp; Android APK upgrades. |
@@ -134,13 +135,13 @@ Local ISPs in Bangladesh run ultra-fast **BDIX** FTP indexes, `CircleFTP` archiv
 
 ## Download & Installation
 
-Grab pre-built **`v1.0.6`** binaries (with **Shorebird OTA** enabled) directly from **[GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases/tag/v1.0.6)**:
+Grab pre-built **`v1.0.7`** binaries (with **Shorebird OTA** enabled) directly from **[GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases/tag/v1.0.7)**:
 
 | Platform | Package | Size | Quick Start |
 |---|---|---|---|
-| **Windows 10 / 11 (x64)** *(Recommended)* | [`SCENIX-H-v1.0.6-Setup.exe`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.6/SCENIX-H-v1.0.6-Setup.exe) | **27.58 MB** | Standard Windows installer with Desktop/Start Menu shortcuts, Uninstaller &amp; Shorebird OTA + seamless silent auto-updates. |
-| **Windows 10 / 11 (Portable)** | [`SCENIX-H-v1.0.6-windows-x64.zip`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.6/SCENIX-H-v1.0.6-windows-x64.zip) | **36.46 MB** | Extract anywhere &rarr; double-click `SCENIX-H.exe` (no installation needed). |
-| **Android Universal APK** *(Shorebird OTA)* | [`SCENIX-H-v1.0.6-universal.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.6/SCENIX-H-v1.0.6-universal.apk) | **105.08 MB** | Universal APK for all Android ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) with Shorebird OTA patch support. |
+| **Windows 10 / 11 (x64)** *(Recommended)* | [`SCENIX-H-v1.0.7-Setup.exe`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.7/SCENIX-H-v1.0.7-Setup.exe) | **27.65 MB** | Standard Windows installer with Desktop/Start Menu shortcuts, Uninstaller &amp; Shorebird OTA + seamless silent auto-updates. |
+| **Windows 10 / 11 (Portable)** | [`SCENIX-H-v1.0.7-windows-x64.zip`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.7/SCENIX-H-v1.0.7-windows-x64.zip) | **36.55 MB** | Extract anywhere &rarr; double-click `SCENIX-H.exe` (no installation needed). |
+| **Android Universal APK** *(Shorebird OTA)* | [`SCENIX-H-v1.0.7-universal.apk`](https://github.com/naimurhamim/SCENIX-H/releases/download/v1.0.7/SCENIX-H-v1.0.7-universal.apk) | **121.24 MB** | Universal APK for all Android ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) with Camera QR Sync &amp; Shorebird OTA support. |
 | **All Releases** | [Latest Release Page](https://github.com/naimurhamim/SCENIX-H/releases/latest) | — | View full changelog and release history. |
 
 > **Tip:** Once connected to your home/office ISP Wi-Fi, open the **Servers** tab (or click **Scan All BDIX** on Home) to index live BDIX media & TV servers reachable from your network.
@@ -169,8 +170,8 @@ No keys are required to browse, search, play, or download from BDIX servers (`Ci
 
 SCENIX-H includes an end-to-end updater wired directly to [GitHub Releases](https://github.com/naimurhamim/SCENIX-H/releases):
 
-- **Shorebird OTA Patches:** Android &amp; Windows releases (`1.0.6+6`) include Shorebird (`flutter_version: 3.41.6`) so lightweight UI &amp; Dart bugfixes ship via `shorebird patch` without downloading a full installer.
-- **Hidden Background Launch Check:** Silently queries [`releases/latest`](https://api.github.com/repos/naimurhamim/SCENIX-H/releases/latest) on startup without slowing boot and compares semantic versions (`v1.0.6` vs `v1.1.0`).
+- **Shorebird OTA Patches:** Android &amp; Windows releases (`1.0.7+7`) include Shorebird (`flutter_version: 3.41.6`) so lightweight UI &amp; Dart bugfixes ship via `shorebird patch` without downloading a full installer.
+- **Hidden Background Launch Check:** Silently queries [`releases/latest`](https://api.github.com/repos/naimurhamim/SCENIX-H/releases/latest) on startup without slowing boot and compares semantic versions (`v1.0.7` vs `v1.1.0`).
 - **Popup & Direct Update Navigation:** When a newer release exists (and isn't marked **Skip This Version**), the Liquid Glass **New Update Available** dialog appears; clicking **Download Update** navigates straight to **Settings &rarr; App Updates & Version** with the card highlighted.
 - **In-App Streaming Download & Auto Re-Install:**
   - Tapping **Update Now** downloads the exact binary inside the app with live percentage, `MB`, speed (`MB/s`), and **Cancel** control.
@@ -187,7 +188,7 @@ SCENIX-H includes an end-to-end updater wired directly to [GitHub Releases](http
 | **State Management** | `provider` |
 | **Video Engine** | `media_kit`, `media_kit_video`, `media_kit_libs_video` |
 | **Typography & Icons** | `google_fonts` (`Outfit`, `Plus Jakarta Sans`, `Hind Siliguri`) & `lucide_icons_flutter` |
-| **Networking & Platform** | `http`, native `dart:io` sockets (+ Chrome companion proxy in `tools/bdix_proxy.dart`), `package_info_plus`, `url_launcher`, `file_picker`, `shared_preferences` |
+| **Networking, QR &amp; Platform** | `http`, native `dart:io` sockets (+ Chrome companion proxy in `tools/bdix_proxy.dart`), `qr_flutter`, `mobile_scanner`, `package_info_plus`, `url_launcher`, `file_picker`, `shared_preferences` |
 
 ---
 
@@ -217,7 +218,7 @@ shorebird release android --artifact apk --flutter-version=3.41.6
 
 # Windows x64 Release EXE with Shorebird OTA & Inno Setup Installer
 shorebird release windows --flutter-version=3.41.6
-iscc /DMyAppVersion=1.0.6 windows\installer\scenix_h_setup.iss
+iscc /DMyAppVersion=1.0.7 windows\installer\scenix_h_setup.iss
 ```
 
 </details>

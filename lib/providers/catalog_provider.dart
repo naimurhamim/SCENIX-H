@@ -47,6 +47,7 @@ class CatalogProvider extends ChangeNotifier {
   bool _isLoadingMore = false;
   bool _isSearching = false;
   bool _isEnrichingCatalog = false;
+  int _searchSeq = 0;
   String? _error;
   List<MediaItem> _searchResults = const [];
   String _lastSearchQuery = '';
@@ -415,7 +416,7 @@ class CatalogProvider extends ChangeNotifier {
       if (_watchmodeReleases.isNotEmpty) {
         _watchmodeReleases = _overlayBdixMatches(_watchmodeReleases);
       }
-      if (_items.length <= 360) {
+      if (_items.length <= 600) {
         await storage.saveCachedCatalog(_items);
       }
       notifyListeners();
@@ -518,7 +519,7 @@ class CatalogProvider extends ChangeNotifier {
   void _scheduleLazyPersist() {
     _lazyPersistTimer?.cancel();
     _lazyPersistTimer = Timer(const Duration(seconds: 2), () {
-      if (_items.isNotEmpty && _items.length <= 360) {
+      if (_items.isNotEmpty && _items.length <= 600) {
         unawaited(storage.saveCachedCatalog(_items));
       }
     });
@@ -814,6 +815,7 @@ class CatalogProvider extends ChangeNotifier {
 
   Future<void> search(String query, List<BdixServer> servers) async {
     final trimmed = query.trim();
+    final seq = ++_searchSeq;
     _lastSearchQuery = trimmed;
     if (trimmed.isEmpty) {
       _searchResults = const [];
@@ -826,11 +828,13 @@ class CatalogProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _searchResults = await aggregator.searchAcrossServers(
+      final results = await aggregator.searchAcrossServers(
         trimmed,
         servers,
         _items,
       );
+      if (seq != _searchSeq) return;
+      _searchResults = results;
       final nextHistory = [
         trimmed,
         ..._recentSearches.where((q) => q.toLowerCase() != trimmed.toLowerCase()),
@@ -838,18 +842,36 @@ class CatalogProvider extends ChangeNotifier {
       _recentSearches = nextHistory;
       await storage.saveRecentSearches(nextHistory);
     } finally {
-      _isSearching = false;
-      notifyListeners();
+      if (seq == _searchSeq) {
+        _isSearching = false;
+        notifyListeners();
+      }
     }
   }
 
-  bool isInWatchlist(String itemId) =>
-      _watchlist.any((e) => e.id == itemId || e.matchKey == itemId);
+  bool _sameWatchlistEntry(MediaItem a, MediaItem b) =>
+      a.id == b.id ||
+      (a.matchKey.isNotEmpty &&
+          b.matchKey.isNotEmpty &&
+          a.matchKey == b.matchKey &&
+          a.kind == b.kind);
+
+  bool isInWatchlist(String itemId) {
+    final lower = itemId.toLowerCase();
+    return _watchlist.any(
+      (e) =>
+          e.id == itemId ||
+          e.matchKey == itemId ||
+          e.matchKey.toLowerCase() == lower,
+    );
+  }
 
   Future<void> toggleWatchlist(MediaItem item) async {
-    final exists = _watchlist.any((e) => e.id == item.id);
+    final exists = _watchlist.any((e) => _sameWatchlistEntry(e, item));
     if (exists) {
-      _watchlist = _watchlist.where((e) => e.id != item.id).toList();
+      _watchlist = _watchlist
+          .where((e) => !_sameWatchlistEntry(e, item))
+          .toList();
     } else {
       _watchlist = [item, ..._watchlist];
     }

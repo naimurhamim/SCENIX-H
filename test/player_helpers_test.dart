@@ -114,5 +114,78 @@ void main() {
       expect(enterCount, 0);
       expect(exitCount, 0);
     });
+
+    test('isSubtitlePlaybackError & isNonFatalPlaybackError classify mpv notices accurately', () {
+      expect(
+        isSubtitlePlaybackError(
+          'sub-add: Can not open external file https://opensubtitles-v3.strem.io/sub.srt',
+        ),
+        isTrue,
+      );
+      expect(
+        isNonFatalPlaybackError(
+          'ffmpeg: tcp: failed to open external file sub.srt',
+          isPlaying: false,
+          position: Duration.zero,
+          duration: Duration.zero,
+        ),
+        isTrue,
+      );
+      // Real playback failure at 0s (video never started) remains fatal
+      expect(
+        isNonFatalPlaybackError(
+          'ffmpeg: tcp: Connection refused',
+          isPlaying: false,
+          position: Duration.zero,
+          duration: Duration.zero,
+        ),
+        isFalse,
+      );
+      // Transient hwdec/vd error mid-playback is non-fatal
+      expect(
+        isNonFatalPlaybackError(
+          'vd: Error while decoding frame!',
+          isPlaying: true,
+          position: const Duration(seconds: 42),
+          duration: const Duration(minutes: 45),
+        ),
+        isTrue,
+      );
+    });
+
+    test('HoldSpeedController boosts to 2x on hold and restores prior speed on release', () {
+      final ctrl = HoldSpeedController();
+      expect(ctrl.isHolding, isFalse);
+
+      // Ignored on live streams or when screen is locked
+      expect(
+        ctrl.startHold(currentSpeed: 1.0, isLiveStream: true, isLocked: false),
+        isNull,
+      );
+      expect(
+        ctrl.startHold(currentSpeed: 1.0, isLiveStream: false, isLocked: true),
+        isNull,
+      );
+      expect(ctrl.isHolding, isFalse);
+
+      // Normal 1.25x -> holds at 2.0x -> restores 1.25x
+      final boost = ctrl.startHold(
+        currentSpeed: 1.25,
+        isLiveStream: false,
+        isLocked: false,
+      );
+      expect(boost, 2.0);
+      expect(ctrl.isHolding, isTrue);
+      expect(ctrl.endHold(), 1.25);
+      expect(ctrl.isHolding, isFalse);
+      expect(ctrl.endHold(), isNull);
+
+      // Already at 2.0x -> holds at 2.5x -> restores 2.0x
+      expect(
+        ctrl.startHold(currentSpeed: 2.0, isLiveStream: false, isLocked: false),
+        2.5,
+      );
+      expect(ctrl.endHold(), 2.0);
+    });
   });
 }

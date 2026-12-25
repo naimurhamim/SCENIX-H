@@ -117,8 +117,8 @@ void main() {
     PackageInfo.setMockInitialValues(
       appName: 'SCENIX-H',
       packageName: 'com.scenixh.scenix_h',
-      version: '1.0.6',
-      buildNumber: '6',
+      version: '1.0.7',
+      buildNumber: '7',
       buildSignature: '',
     );
   });
@@ -330,7 +330,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('New Update Available'), findsOneWidget);
-    expect(find.text('v1.0.6'), findsOneWidget);
+    expect(find.text('v1.0.7'), findsOneWidget);
     expect(find.text('v1.2.0'), findsOneWidget);
     expect(find.text('Highlights'), findsOneWidget);
     expect(find.text('Skip This Version'), findsOneWidget);

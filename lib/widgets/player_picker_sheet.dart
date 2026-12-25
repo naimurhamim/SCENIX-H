@@ -200,7 +200,7 @@ class _PlayerPickerSheetState extends State<PlayerPickerSheet> {
     if (player == PreferredPlayer.inAppMx) {
       final subUrl = _effectiveSubtitleUrl;
       nav.pop();
-      await Navigator.of(context).push(
+      await nav.push(
         MaterialPageRoute<void>(
           builder: (_) => InAppPlayerScreen(
             title: widget.title,
@@ -224,9 +224,10 @@ class _PlayerPickerSheetState extends State<PlayerPickerSheet> {
       final subVtt = _effectiveSubtitleUrl != null
           ? transport.resolveSubtitleVttUrl(_effectiveSubtitleUrl!)
           : null;
+      final rootCtx = nav.context;
       nav.pop();
       await showBuiltInVideoPlayerModal(
-        context,
+        rootCtx,
         title: widget.title,
         proxiedStreamUrl: proxied,
         rawStreamUrl: src.streamUrl,

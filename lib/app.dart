@@ -130,6 +130,12 @@ class _ScenixAppState extends State<ScenixApp> {
 
   @override
   void dispose() {
+    _settingsProvider.dispose();
+    _serverProvider.dispose();
+    _catalogProvider.dispose();
+    _libraryProvider.dispose();
+    _downloadProvider.dispose();
+    _liveTvProvider.dispose();
     _updateProvider.dispose();
     super.dispose();
   }

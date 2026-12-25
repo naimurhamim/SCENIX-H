@@ -17,12 +17,14 @@ import '../providers/server_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/update_provider.dart';
 import '../services/backup_service.dart';
+import '../services/device_sync_service.dart';
 import '../services/storage_service.dart';
 import '../services/update_service.dart';
 import '../theme/scenix_icons.dart';
 import '../theme/scenix_theme.dart';
 import '../theme/scenix_tokens.dart';
 import '../widgets/glass_surface.dart';
+import 'device_sync_screen.dart';
 
 /// Settings screen for External Players, BDIX List Source, Chrome Proxy & TMDB.
 class SettingsScreen extends StatefulWidget {
@@ -105,6 +107,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       }
     });
+  }
+
+  void _syncControllersFromSettings() {
+    if (!mounted) return;
+    final restored = context.read<SettingsProvider>().settings;
+    _proxyCtrl.text = restored.proxyBaseUrl;
+    _bdixUrlCtrl.text = restored.bdixListUrl;
+    _tmdbCtrl.text = restored.tmdbApiKey;
+    _omdbCtrl.text = restored.omdbApiKey;
+    _tasteDiveCtrl.text = restored.tasteDiveApiKey;
+    _watchmodeCtrl.text = restored.watchmodeApiKey;
+  }
+
+  Future<void> _openDeviceSync(DeviceSyncTab tab) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DeviceSyncScreen(initialTab: tab),
+      ),
+    );
+    _syncControllersFromSettings();
   }
 
   Future<void> _exportBackup() async {
@@ -1518,6 +1540,63 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       );
                     },
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Device-to-Device Wi-Fi Sync (QR Camera & 6-Digit Code)
+                  GlassContainer(
+                    padding: const EdgeInsets.all(ScenixSpacing.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(ScenixIcons.deviceSync, color: c.accentCyan),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                tr.deviceSyncTitle,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            DubSubBadge(label: 'LAN WI-FI', isCyan: true),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Sync Watchlist, Watch History, Custom BDIX Servers & Live TV directly between your phone, tablet, and PC over Wi-Fi using Camera QR Scan or a 6-digit code.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            GlassPillButton(
+                              icon: ScenixIcons.qrCode,
+                              label: tr.shareThisDevice,
+                              accentColor: c.primary,
+                              onTap: () => unawaited(
+                                _openDeviceSync(DeviceSyncTab.share),
+                              ),
+                            ),
+                            GlassPillButton(
+                              icon: DeviceSyncService.isQrCameraSupported
+                                  ? ScenixIcons.scanQr
+                                  : ScenixIcons.deviceSync,
+                              label: tr.receiveSync,
+                              accentColor: c.accentCyan,
+                              onTap: () => unawaited(
+                                _openDeviceSync(DeviceSyncTab.receive),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 14),
 

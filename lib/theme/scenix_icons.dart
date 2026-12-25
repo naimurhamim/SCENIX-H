@@ -101,4 +101,11 @@ abstract final class ScenixIcons {
   static const IconData rocket = LucideIcons.rocket;
   static const IconData packageCheck = LucideIcons.packageCheck;
   static const IconData shieldCheck = LucideIcons.shieldCheck;
+
+  // Device Sync & QR
+  static const IconData qrCode = LucideIcons.qrCode;
+  static const IconData scanQr = LucideIcons.scanLine;
+  static const IconData deviceSync = LucideIcons.arrowLeftRight;
+  static const IconData shareDevice = LucideIcons.share2;
+  static const IconData syncKey = LucideIcons.keyRound;
 }

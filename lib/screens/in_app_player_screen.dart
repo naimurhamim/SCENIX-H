@@ -104,6 +104,9 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   bool _refreshedPanelOnce = false;
   int _nextEpCountdown = 0;
   int _keyHoldRepeats = 0;
+  final HoldSpeedController _holdSpeed = HoldSpeedController();
+  Map<String, bool> _installedAndroidPlayers = const {};
+  Duration _lastPositionTick = Duration.zero;
 
   double _subtitleFontSize = 36.0;
   Color _subtitleColor = Colors.white;
@@ -133,6 +136,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   OnlineSubtitleService? _onlineSubService;
   LiveTvProvider? _liveTv;
   SettingsProvider? _settings;
+  ExternalPlayerService? _externalPlayer;
 
   StreamSource get _currentSource => _activeSources[_sourceIndex];
 
@@ -254,6 +258,13 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     try {
       _settings = context.read<SettingsProvider>();
     } catch (_) {}
+    try {
+      _externalPlayer = context.read<ExternalPlayerService>();
+    } catch (_) {}
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(_detectInstalledAndroidPlayers());
+    }
 
     _bindPlayerStreams();
     _openCurrentSource(initialSubUrl: widget.initialSubtitleUrl);
@@ -270,11 +281,74 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     }
   }
 
+  Future<void> _detectInstalledAndroidPlayers() async {
+    final svc = _externalPlayer;
+    if (svc == null) return;
+    try {
+      final installed = await svc.getInstalledAndroidPlayers();
+      if (mounted) {
+        setState(() => _installedAndroidPlayers = installed);
+      }
+    } catch (_) {}
+  }
+
+  PreferredPlayer _bestAvailableExternalPlayer() {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (_installedAndroidPlayers['mx_pro'] == true) {
+        return PreferredPlayer.mxPro;
+      }
+      if (_installedAndroidPlayers['mx_free'] == true) {
+        return PreferredPlayer.mxFree;
+      }
+      if (_installedAndroidPlayers['vlc'] == true) {
+        return PreferredPlayer.vlc;
+      }
+      if (_installedAndroidPlayers['mpv'] == true) {
+        return PreferredPlayer.mpv;
+      }
+      return PreferredPlayer.askEveryTime;
+    }
+    return PreferredPlayer.vlc;
+  }
+
+  String _externalPlayerButtonLabel(PreferredPlayer p) =>
+      p == PreferredPlayer.askEveryTime ? 'Open Externally' : 'Open in ${p.label}';
+
+  void _startHoldSpeed() {
+    final rate = _holdSpeed.startHold(
+      currentSpeed: _speed,
+      isLiveStream: widget.isLiveStream,
+      isLocked: _locked,
+    );
+    if (rate == null) return;
+    setState(() {});
+    unawaited(_player.setRate(rate));
+  }
+
+  void _endHoldSpeed({bool applyRate = true}) {
+    final restore = _holdSpeed.endHold();
+    if (restore == null) return;
+    if (mounted) {
+      setState(() {});
+    }
+    if (applyRate) {
+      unawaited(_player.setRate(restore));
+    }
+  }
+
   void _bindPlayerStreams() {
     _subs.add(
       _player.stream.playing.listen((v) {
         if (!mounted) return;
-        setState(() => _playing = v);
+        setState(() {
+          _playing = v;
+          if (v &&
+              _playerError != null &&
+              _duration > Duration.zero &&
+              _position > const Duration(seconds: 2)) {
+            _playerError = null;
+          }
+        });
         if (v) {
           _scheduleHudAutoHide();
         } else {
@@ -289,7 +363,17 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     );
     _subs.add(
       _player.stream.position.listen((v) {
-        if (mounted) setState(() => _position = v);
+        if (!mounted) return;
+        final advanced =
+            _playerError != null &&
+            v > _lastPositionTick + const Duration(milliseconds: 800);
+        _lastPositionTick = v;
+        setState(() {
+          _position = v;
+          if (advanced) {
+            _playerError = null;
+          }
+        });
       }),
     );
     _subs.add(
@@ -334,7 +418,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     );
     _subs.add(
       _player.stream.rate.listen((v) {
-        if (mounted) setState(() => _speed = v);
+        if (mounted && !_holdSpeed.isHolding) setState(() => _speed = v);
       }),
     );
     _subs.add(
@@ -358,6 +442,17 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   }
 
   Future<void> _handlePlaybackError(String err) async {
+    if (isNonFatalPlaybackError(
+      err,
+      isPlaying: _playing,
+      position: _position,
+      duration: _duration,
+    )) {
+      if (isSubtitlePlaybackError(err) && mounted) {
+        _flashBanner('Subtitle failed to load — continuing playback');
+      }
+      return;
+    }
     if (_attemptingFailover || !mounted) return;
     _attemptingFailover = true;
     try {
@@ -452,8 +547,10 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
         );
       }
       _activeExternalSubUrl = pick.url;
-      await _player.setSubtitleTrack(mk.SubtitleTrack.uri(pick.url));
-      _flashBanner('Auto Subtitle: ${pick.label}');
+      try {
+        await _player.setSubtitleTrack(mk.SubtitleTrack.uri(pick.url));
+        if (mounted) _flashBanner('Auto Subtitle: ${pick.label}');
+      } catch (_) {}
     }
   }
 
@@ -488,10 +585,15 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   }) async {
     if (_activeSources.isEmpty) return;
     _cancelNextEpisodeCountdown();
+    _endHoldSpeed(applyRate: false);
     final src = _currentSource;
     setState(() {
       _playerError = null;
       _buffering = true;
+      _position = Duration.zero;
+      _duration = Duration.zero;
+      _buffer = Duration.zero;
+      _lastPositionTick = Duration.zero;
       _initialSubApplied = false;
       _resumeApplied = startAt != null;
       _activeExternalSubUrl = initialSubUrl ??
@@ -570,6 +672,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   @override
   void dispose() {
     unawaited(_persistPosition());
+    _endHoldSpeed(applyRate: false);
     _desktopFullscreen.exitIfActive();
     if (_isMobilePlatform) {
       unawaited(_restoreSystemOrientation());
@@ -917,13 +1020,14 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     _flashBanner('Switched to ${_currentSource.serverName}');
   }
 
-  Future<void> _launchExternalVlc() async {
-    final svc = context.read<ExternalPlayerService>();
+  Future<void> _launchExternalPlayer([PreferredPlayer? preferred]) async {
+    final svc = _externalPlayer ?? context.read<ExternalPlayerService>();
     final src = _currentSource;
+    final target = preferred ?? _bestAvailableExternalPlayer();
     final outcome = await svc.launch(
       streamUrl: src.streamUrl,
       title: _activeTitle,
-      player: PreferredPlayer.vlc,
+      player: target,
       subtitleUrl: _activeExternalSubUrl,
     );
     if (outcome.success && !widget.isLiveStream && _library != null) {
@@ -941,7 +1045,9 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
           mediaItem: item,
           streamUrl: src.streamUrl,
           serverName: src.serverName,
-          playerName: PreferredPlayer.vlc.label,
+          playerName: target == PreferredPlayer.askEveryTime
+              ? 'External Player'
+              : target.label,
           episodeTitle: _activeEpisodeTitle,
           seasonNumber: widget.seasonNumber,
           episodeNumber: _activeEpisodeNumber,
@@ -1083,13 +1189,16 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                                 type: FileType.custom,
                                 allowedExtensions: ['srt', 'vtt', 'ass', 'ssa'],
                               );
-                              final path = res?.files.single.path;
+                              if (res == null || res.files.isEmpty) return;
+                              final path = res.files.first.path;
                               if (path != null && path.isNotEmpty) {
                                 await _player.setSubtitleTrack(
                                   mk.SubtitleTrack.uri(path),
                                 );
                                 if (ctx.mounted) Navigator.of(ctx).pop();
-                                _flashBanner('Loaded local subtitle');
+                                if (mounted) {
+                                  _flashBanner('Loaded local subtitle');
+                                }
                               }
                             },
                             icon: const Icon(ScenixIcons.folderOpen, size: 18),
@@ -1517,6 +1626,9 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                     onTap: _handleSingleTap,
                     onDoubleTapDown: (d) => _doubleTapDownPos = d.localPosition,
                     onDoubleTap: () => _handleDoubleTap(vw),
+                    onLongPressStart: (_) => _startHoldSpeed(),
+                    onLongPressEnd: (_) => _endHoldSpeed(),
+                    onLongPressCancel: _endHoldSpeed,
                     onVerticalDragStart: (d) => _onVerticalDragStart(d, vw),
                     onVerticalDragUpdate: (d) => _onVerticalDragUpdate(d, vh),
                     onVerticalDragEnd: (_) => _onDragEnd(),
@@ -1525,6 +1637,46 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                     onHorizontalDragEnd: (_) => _onDragEnd(),
                   ),
                 ),
+
+                // 3.5 Hold-to-2x Fast-Forward Pill
+                if (_holdSpeed.isHolding)
+                  Positioned(
+                    top: 56,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: GlassContainer(
+                          borderRadius: ScenixRadius.pill,
+                          blur: 14,
+                          elevated: true,
+                          borderColor: c.primary.withValues(alpha: 0.7),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                ScenixIcons.fastForward,
+                                color: c.primary,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${_holdSpeed.holdRate.toStringAsFixed(_holdSpeed.holdRate % 1 == 0 ? 0 : 1)}x Fast-Forward',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
 
                 // 4. Buffering Indicator or Error Banner
                 if (_buffering)
@@ -1559,7 +1711,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                       elevated: true,
                       padding: const EdgeInsets.all(20),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 420),
+                        constraints: const BoxConstraints(maxWidth: 440),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1579,19 +1731,33 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             const SizedBox(height: 14),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                FilledButton.icon(
-                                  onPressed: _launchExternalVlc,
-                                  icon: const Icon(ScenixIcons.externalLink),
-                                  label: const Text('Open in VLC'),
-                                ),
-                                GlassPillButton(
-                                  label: 'Retry',
-                                  onTap: () => _openCurrentSource(),
-                                ),
-                              ],
+                            Builder(
+                              builder: (_) {
+                                final ext = _bestAvailableExternalPlayer();
+                                return Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    FilledButton.icon(
+                                      onPressed: () => _openCurrentSource(),
+                                      icon: const Icon(ScenixIcons.refresh),
+                                      label: const Text('Retry'),
+                                    ),
+                                    GlassPillButton(
+                                      icon: ScenixIcons.close,
+                                      label: 'Dismiss',
+                                      onTap: () =>
+                                          setState(() => _playerError = null),
+                                    ),
+                                    GlassPillButton(
+                                      icon: ScenixIcons.externalLink,
+                                      label: _externalPlayerButtonLabel(ext),
+                                      onTap: () => _launchExternalPlayer(ext),
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                           ],
                         ),
@@ -1909,8 +2075,10 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                                     ),
                                     GlassCircleButton(
                                       icon: ScenixIcons.externalLink,
-                                      tooltip: 'Open in External VLC',
-                                      onTap: _launchExternalVlc,
+                                      tooltip: _externalPlayerButtonLabel(
+                                        _bestAvailableExternalPlayer(),
+                                      ),
+                                      onTap: _launchExternalPlayer,
                                     ),
                                   ],
                                 )
@@ -1945,9 +2113,11 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                                     const SizedBox(width: 6),
                                     GlassCircleButton(
                                       icon: ScenixIcons.externalLink,
-                                      tooltip: 'Open External Player',
+                                      tooltip: _externalPlayerButtonLabel(
+                                        _bestAvailableExternalPlayer(),
+                                      ),
                                       size: 38,
-                                      onTap: _launchExternalVlc,
+                                      onTap: _launchExternalPlayer,
                                     ),
                                   ],
                                 ),

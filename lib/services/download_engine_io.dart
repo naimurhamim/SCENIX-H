@@ -14,9 +14,12 @@ final HttpClient _dlClient = HttpClient()
   ..maxConnectionsPerHost = 10
   ..badCertificateCallback = (_, _, _) => true;
 
+class _RangeNotSupportedException implements Exception {}
+
 class _ActiveDownloadControl {
   bool paused = false;
   bool canceled = false;
+  bool rangeRejected = false;
   final List<HttpClientRequest> activeRequests = [];
 
   void abortAll() {
@@ -141,8 +144,37 @@ Future<void> startOrResume(
   final ctrl = _ActiveDownloadControl();
   _controls[task.id] = ctrl;
 
-  try {
+  var latestDownloadedBytes = task.downloadedBytes;
+  var latestTotalBytes = task.totalBytes;
+
+  void emitProgress({
+    required int downloadedBytes,
+    required int totalBytes,
+    required double speedBytesPerSec,
+    required int segmentCount,
+    DownloadStatus? status,
+    String? localFilePath,
+    String? errorMessage,
+  }) {
+    if (downloadedBytes > 0 || status == DownloadStatus.canceled) {
+      latestDownloadedBytes = downloadedBytes;
+    }
+    if (totalBytes > 0) {
+      latestTotalBytes = totalBytes;
+    }
     onProgress(
+      downloadedBytes: downloadedBytes,
+      totalBytes: totalBytes,
+      speedBytesPerSec: speedBytesPerSec,
+      segmentCount: segmentCount,
+      status: status,
+      localFilePath: localFilePath,
+      errorMessage: errorMessage,
+    );
+  }
+
+  try {
+    emitProgress(
       downloadedBytes: task.downloadedBytes,
       totalBytes: task.totalBytes,
       speedBytesPerSec: 0,
@@ -163,7 +195,7 @@ Future<void> startOrResume(
       final existingLen = await destFile.length();
       if (existingLen >= task.totalBytes) {
         await _downloadSidecarSubtitle(task.subtitleUrl, targetPath);
-        onProgress(
+        emitProgress(
           downloadedBytes: existingLen,
           totalBytes: existingLen,
           speedBytesPerSec: 0,
@@ -178,9 +210,9 @@ Future<void> startOrResume(
     // Probe HEAD for total Content-Length & HTTP Range support
     final probe = await _probeHead(uri);
     if (ctrl.canceled || ctrl.paused) {
-      onProgress(
-        downloadedBytes: task.downloadedBytes,
-        totalBytes: task.totalBytes,
+      emitProgress(
+        downloadedBytes: latestDownloadedBytes,
+        totalBytes: latestTotalBytes,
         speedBytesPerSec: 0,
         segmentCount: 1,
         status: ctrl.canceled ? DownloadStatus.canceled : DownloadStatus.paused,
@@ -196,16 +228,54 @@ Future<void> startOrResume(
         ? planDownloadSegments(totalBytes: totalBytes)
         : const <({int start, int end})>[];
 
+    var usedSegmentCount = segments.length > 1 ? segments.length : 1;
     if (segments.length > 1) {
-      await _downloadSegmented(
-        taskId: task.id,
-        uri: uri,
-        targetPath: targetPath,
-        totalBytes: totalBytes,
-        segments: segments,
-        ctrl: ctrl,
-        onProgress: onProgress,
-      );
+      try {
+        await _downloadSegmented(
+          taskId: task.id,
+          uri: uri,
+          targetPath: targetPath,
+          totalBytes: totalBytes,
+          segments: segments,
+          ctrl: ctrl,
+          onProgress: emitProgress,
+        );
+      } on _RangeNotSupportedException {
+        usedSegmentCount = 1;
+        ctrl.activeRequests.clear();
+        try {
+          final segDir = await _segmentDirPath(task.id);
+          final dir = Directory(segDir);
+          if (await dir.exists()) await dir.delete(recursive: true);
+        } catch (_) {}
+        await _downloadSingleStream(
+          uri: uri,
+          targetPath: targetPath,
+          totalBytes: totalBytes,
+          supportsRange: false,
+          ctrl: ctrl,
+          onProgress: emitProgress,
+        );
+      } catch (e) {
+        if (!ctrl.rangeRejected || ctrl.paused || ctrl.canceled) {
+          rethrow;
+        }
+        usedSegmentCount = 1;
+        ctrl.activeRequests.clear();
+        try {
+          final segDir = await _segmentDirPath(task.id);
+          final dir = Directory(segDir);
+          if (await dir.exists()) await dir.delete(recursive: true);
+        } catch (_) {}
+        await _downloadSingleStream(
+          uri: uri,
+          targetPath: targetPath,
+          totalBytes: totalBytes,
+          supportsRange: false,
+          ctrl: ctrl,
+          onProgress: emitProgress,
+        );
+      }
     } else {
       await _downloadSingleStream(
         uri: uri,
@@ -213,16 +283,16 @@ Future<void> startOrResume(
         totalBytes: totalBytes,
         supportsRange: supportsRange,
         ctrl: ctrl,
-        onProgress: onProgress,
+        onProgress: emitProgress,
       );
     }
 
     if (ctrl.canceled) {
-      onProgress(
+      emitProgress(
         downloadedBytes: 0,
         totalBytes: totalBytes,
         speedBytesPerSec: 0,
-        segmentCount: segments.length > 1 ? segments.length : 1,
+        segmentCount: usedSegmentCount,
         status: DownloadStatus.canceled,
       );
       return;
@@ -234,19 +304,19 @@ Future<void> startOrResume(
     await _downloadSidecarSubtitle(task.subtitleUrl, targetPath);
     final finalSize =
         await destFile.exists() ? await destFile.length() : totalBytes;
-    onProgress(
+    emitProgress(
       downloadedBytes: finalSize,
       totalBytes: finalSize > 0 ? finalSize : totalBytes,
       speedBytesPerSec: 0,
-      segmentCount: segments.length > 1 ? segments.length : 1,
+      segmentCount: usedSegmentCount,
       status: DownloadStatus.completed,
       localFilePath: targetPath,
     );
   } catch (e) {
     if (ctrl.paused) {
-      onProgress(
-        downloadedBytes: task.downloadedBytes,
-        totalBytes: task.totalBytes,
+      emitProgress(
+        downloadedBytes: latestDownloadedBytes,
+        totalBytes: latestTotalBytes,
         speedBytesPerSec: 0,
         segmentCount: task.segmentCount,
         status: DownloadStatus.paused,
@@ -254,18 +324,18 @@ Future<void> startOrResume(
       return;
     }
     if (ctrl.canceled) {
-      onProgress(
+      emitProgress(
         downloadedBytes: 0,
-        totalBytes: task.totalBytes,
+        totalBytes: latestTotalBytes,
         speedBytesPerSec: 0,
         segmentCount: 1,
         status: DownloadStatus.canceled,
       );
       return;
     }
-    onProgress(
-      downloadedBytes: task.downloadedBytes,
-      totalBytes: task.totalBytes,
+    emitProgress(
+      downloadedBytes: latestDownloadedBytes,
+      totalBytes: latestTotalBytes,
       speedBytesPerSec: 0,
       segmentCount: task.segmentCount,
       status: DownloadStatus.failed,
@@ -362,17 +432,17 @@ Future<void> _downloadSegmented({
       req.followRedirects = true;
 
       final resp = await req.close().timeout(const Duration(seconds: 12));
-      if (resp.statusCode != HttpStatus.partialContent &&
-          resp.statusCode != HttpStatus.ok) {
+      if (resp.statusCode != HttpStatus.partialContent) {
         await resp.drain<void>();
+        if (resp.statusCode == HttpStatus.ok) {
+          ctrl.rangeRejected = true;
+          ctrl.abortAll();
+          throw _RangeNotSupportedException();
+        }
         throw HttpException('HTTP ${resp.statusCode} for segment $i', uri: uri);
       }
 
-      // If server returned 200 ignoring Range on retry, reset this segment cleanly.
-      final appendMode = resp.statusCode == HttpStatus.partialContent && segWritten[i] > 0;
-      if (!appendMode) {
-        segWritten[i] = 0;
-      }
+      final appendMode = segWritten[i] > 0;
 
       final segFile = File(segPaths[i]);
       final sink = segFile.openWrite(

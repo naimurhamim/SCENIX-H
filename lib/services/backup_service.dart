@@ -8,6 +8,8 @@ import 'backup_stub.dart' if (dart.library.io) 'backup_io.dart' as io;
 import 'storage_service.dart';
 import 'update_service.dart';
 
+enum BackupImportMode { merge, replace }
+
 typedef BackupImportSummary = ({
   int watchlistCount,
   int historyCount,
@@ -71,11 +73,13 @@ abstract final class BackupService {
   }
 
   /// Validates and restores a SCENIX-H JSON backup, preserving existing local API keys
-  /// if the imported file omits or redacts them.
+  /// if the imported file omits or redacts them. Supports both [BackupImportMode.replace]
+  /// and [BackupImportMode.merge] for cross-device syncing without losing progress.
   static Future<BackupImportSummary> importBackupJson(
     StorageService storage,
-    String rawJson,
-  ) async {
+    String rawJson, {
+    BackupImportMode mode = BackupImportMode.replace,
+  }) async {
     final decoded = jsonDecode(rawJson);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Invalid backup JSON root object.');
@@ -121,58 +125,97 @@ abstract final class BackupService {
 
     var watchlistCount = 0;
     if (decoded['watchlist'] is List) {
-      final items = (decoded['watchlist'] as List)
+      final incomingItems = (decoded['watchlist'] as List)
           .whereType<Map>()
           .map((m) => MediaItem.fromJson(Map<String, dynamic>.from(m)))
           .toList();
-      watchlistCount = items.length;
-      await storage.saveWatchlist(items);
+      final finalItems = mode == BackupImportMode.merge
+          ? _mergeWatchlist(await storage.loadWatchlist(), incomingItems)
+          : incomingItems;
+      watchlistCount = finalItems.length;
+      await storage.saveWatchlist(finalItems);
     }
 
     var historyCount = 0;
     if (decoded['watchHistory'] is List) {
-      final entries = (decoded['watchHistory'] as List)
+      final incomingEntries = (decoded['watchHistory'] as List)
           .whereType<Map>()
           .map((m) => WatchHistoryEntry.fromJson(Map<String, dynamic>.from(m)))
           .toList();
-      historyCount = entries.length;
-      await storage.saveWatchHistory(entries);
+      final finalEntries = mode == BackupImportMode.merge
+          ? _mergeHistory(await storage.loadWatchHistory(), incomingEntries)
+          : incomingEntries;
+      historyCount = finalEntries.length;
+      await storage.saveWatchHistory(finalEntries);
+
+      for (final entry in finalEntries) {
+        if (entry.positionSeconds > 10 && entry.streamUrl.isNotEmpty) {
+          final existingPos =
+              await storage.loadPlaybackPositionSec(entry.streamUrl);
+          if (entry.positionSeconds > existingPos) {
+            await storage.savePlaybackPositionSec(
+              entry.streamUrl,
+              entry.positionSeconds,
+            );
+          }
+        }
+      }
     }
 
     var customUrlsCount = 0;
     if (decoded['customUrls'] is List) {
-      final urls = (decoded['customUrls'] as List)
+      final incomingUrls = (decoded['customUrls'] as List)
           .map((e) => e.toString().trim())
           .where((e) => e.isNotEmpty)
           .toList();
-      customUrlsCount = urls.length;
-      await storage.saveCustomUrls(urls);
+      final finalUrls = mode == BackupImportMode.merge
+          ? <String>{
+              ...incomingUrls,
+              ...(await storage.loadCustomUrls()),
+            }.toList()
+          : incomingUrls;
+      customUrlsCount = finalUrls.length;
+      await storage.saveCustomUrls(finalUrls);
     }
 
     var playlistsCount = 0;
     if (decoded['tvPlaylists'] is List) {
-      final lists = (decoded['tvPlaylists'] as List)
+      final incomingLists = (decoded['tvPlaylists'] as List)
           .whereType<Map>()
           .map((m) => TvPlaylistSource.fromJson(Map<String, dynamic>.from(m)))
           .toList();
-      playlistsCount = lists.length;
-      await storage.saveTvPlaylists(lists);
+      final finalLists = mode == BackupImportMode.merge
+          ? _mergePlaylists(await storage.loadTvPlaylists(), incomingLists)
+          : incomingLists;
+      playlistsCount = finalLists.length;
+      await storage.saveTvPlaylists(finalLists);
     }
 
     if (decoded['favoriteTvChannelIds'] is List) {
-      final favs = (decoded['favoriteTvChannelIds'] as List)
+      final incomingFavs = (decoded['favoriteTvChannelIds'] as List)
           .map((e) => e.toString())
           .where((e) => e.isNotEmpty)
           .toList();
-      await storage.saveFavoriteTvChannelIds(favs);
+      final finalFavs = mode == BackupImportMode.merge
+          ? <String>{
+              ...incomingFavs,
+              ...(await storage.loadFavoriteTvChannelIds()),
+            }.toList()
+          : incomingFavs;
+      await storage.saveFavoriteTvChannelIds(finalFavs);
     }
 
     if (decoded['liveTvState'] is Map) {
       final st = Map<String, dynamic>.from(decoded['liveTvState'] as Map);
-      await storage.saveLiveTvState(
-        lastGroup: st['lastGroup']?.toString(),
-        lastChannelKey: st['lastChannelKey']?.toString(),
-      );
+      final incomingGroup = st['lastGroup']?.toString();
+      final incomingChannel = st['lastChannelKey']?.toString();
+      if (mode == BackupImportMode.replace ||
+          (incomingChannel != null && incomingChannel.isNotEmpty)) {
+        await storage.saveLiveTvState(
+          lastGroup: incomingGroup,
+          lastChannelKey: incomingChannel,
+        );
+      }
     }
 
     return (
@@ -181,5 +224,124 @@ abstract final class BackupService {
       customUrlsCount: customUrlsCount,
       playlistsCount: playlistsCount,
     );
+  }
+
+  static List<MediaItem> _mergeWatchlist(
+    List<MediaItem> existing,
+    List<MediaItem> incoming,
+  ) {
+    final merged = <MediaItem>[];
+    final byId = <String, int>{};
+    final byMatchKey = <String, int>{};
+
+    void addOrMerge(MediaItem item) {
+      final cleanKey = item.matchKey.trim().toLowerCase();
+      final mkScope = cleanKey.isNotEmpty ? '${item.kind.name}:$cleanKey' : '';
+      var idx = byId[item.id];
+      if (idx == null && mkScope.isNotEmpty) {
+        idx = byMatchKey[mkScope];
+      }
+      if (idx != null) {
+        merged[idx] = merged[idx].mergeWith(item);
+        byId[item.id] = idx;
+        if (mkScope.isNotEmpty) byMatchKey[mkScope] = idx;
+        return;
+      }
+      final nextIdx = merged.length;
+      merged.add(item);
+      byId[item.id] = nextIdx;
+      if (mkScope.isNotEmpty) byMatchKey[mkScope] = nextIdx;
+    }
+
+    for (final item in incoming) {
+      addOrMerge(item);
+    }
+    for (final item in existing) {
+      addOrMerge(item);
+    }
+    return merged;
+  }
+
+  static List<WatchHistoryEntry> _mergeHistory(
+    List<WatchHistoryEntry> existing,
+    List<WatchHistoryEntry> incoming,
+  ) {
+    final byId = <String, WatchHistoryEntry>{};
+
+    void mergeEntry(WatchHistoryEntry candidate) {
+      final cur = byId[candidate.id];
+      if (cur == null) {
+        byId[candidate.id] = candidate;
+        return;
+      }
+
+      final mergedMedia = cur.mediaItem.mergeWith(candidate.mediaItem);
+      final curHasPos = cur.positionSeconds > 0;
+      final candHasPos = candidate.positionSeconds > 0;
+
+      late final WatchHistoryEntry chosen;
+      if (curHasPos != candHasPos) {
+        final withPos = candHasPos ? candidate : cur;
+        final withoutPos = candHasPos ? cur : candidate;
+        final newestAt = withPos.updatedAt.isAfter(withoutPos.updatedAt)
+            ? withPos.updatedAt
+            : withoutPos.updatedAt;
+        chosen = withPos.copyWith(
+          mediaItem: mergedMedia,
+          updatedAt: newestAt,
+          playerName: withoutPos.updatedAt.isAfter(withPos.updatedAt)
+              ? withoutPos.playerName
+              : withPos.playerName,
+        );
+      } else {
+        final candNewer = candidate.updatedAt.isAfter(cur.updatedAt);
+        final sameTimeFurther =
+            candidate.updatedAt.isAtSameMomentAs(cur.updatedAt) &&
+            candidate.positionSeconds > cur.positionSeconds;
+        final primary = (candNewer || sameTimeFurther) ? candidate : cur;
+        chosen = primary.copyWith(mediaItem: mergedMedia);
+      }
+
+      byId[candidate.id] = chosen;
+    }
+
+    for (final e in existing) {
+      mergeEntry(e);
+    }
+    for (final e in incoming) {
+      mergeEntry(e);
+    }
+
+    final sorted = byId.values.toList()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return sorted.take(100).toList();
+  }
+
+  static List<TvPlaylistSource> _mergePlaylists(
+    List<TvPlaylistSource>? existing,
+    List<TvPlaylistSource> incoming,
+  ) {
+    final result = <TvPlaylistSource>[];
+    final seenIds = <String>{};
+    final seenSources = <String>{};
+
+    void addIfNew(TvPlaylistSource pl) {
+      final normSrc = pl.source.trim().toLowerCase();
+      if (seenIds.contains(pl.id) ||
+          (normSrc.isNotEmpty && seenSources.contains(normSrc))) {
+        return;
+      }
+      seenIds.add(pl.id);
+      if (normSrc.isNotEmpty) seenSources.add(normSrc);
+      result.add(pl);
+    }
+
+    for (final pl in incoming) {
+      addIfNew(pl);
+    }
+    for (final pl in existing ?? const <TvPlaylistSource>[]) {
+      addIfNew(pl);
+    }
+    return result;
   }
 }

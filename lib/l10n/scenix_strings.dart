@@ -74,4 +74,12 @@ class ScenixStrings {
   String get later => isBn ? 'পরে দেখব' : 'Later';
   String get backupRestoreTitle =>
       isBn ? 'ব্যাকআপ ও রিস্টোর (.json)' : 'Backup & Restore (.json)';
+  String get deviceSyncTitle =>
+      isBn ? 'ডিভাইস সিঙ্ক (QR ও কোড)' : 'Device Sync (QR & Code)';
+  String get shareThisDevice =>
+      isBn ? 'এই ডিভাইস শেয়ার করুন' : 'Share This Device';
+  String get receiveSync =>
+      isBn ? 'অন্য ডিভাইস থেকে নিন' : 'Receive Sync';
+  String get scanQrCode =>
+      isBn ? 'QR কোড স্ক্যান করুন' : 'Scan QR Code';
 }

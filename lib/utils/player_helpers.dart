@@ -130,3 +130,92 @@ class DesktopFullscreenController {
     unawaited(_onExit());
   }
 }
+
+/// Returns `true` when [rawError] originates from sidecar/online subtitle loading.
+bool isSubtitlePlaybackError(String rawError) {
+  final err = rawError.trim().toLowerCase();
+  if (err.isEmpty) return false;
+  if (err.contains('sub-add') ||
+      err.contains('subtitle') ||
+      err.contains('opensubtitles') ||
+      err.contains('.srt') ||
+      err.contains('.vtt') ||
+      err.contains('.ass') ||
+      err.contains('.ssa')) {
+    return true;
+  }
+  return (err.contains('cannot open external file') ||
+          err.contains('can not open external file') ||
+          err.contains('error loading external')) &&
+      !err.contains('.mp4') &&
+      !err.contains('.mkv') &&
+      !err.contains('.m3u8');
+}
+
+/// Distinguishes non-fatal libmpv decoder/subtitle/transient notices from
+/// fatal stream failures while video is actively advancing.
+bool isNonFatalPlaybackError(
+  String rawError, {
+  required bool isPlaying,
+  required Duration position,
+  required Duration duration,
+}) {
+  if (isSubtitlePlaybackError(rawError)) return true;
+
+  final err = rawError.trim().toLowerCase();
+  if (err.isEmpty) return true;
+
+  final videoAdvancing = (isPlaying && position > const Duration(seconds: 2)) ||
+      (duration > Duration.zero && position > const Duration(seconds: 2));
+  if (!videoAdvancing) return false;
+
+  const nonFatalHints = [
+    'hwdec',
+    'mediacodec',
+    'vd',
+    'ad',
+    'drop',
+    'corrupt',
+    'non-existing pps',
+    'error while decoding',
+    'invalid data found',
+    'cannot decode',
+    'broken',
+    'ffmpeg',
+    'tcp:',
+    'stream',
+    'dts',
+    'pts',
+  ];
+  return nonFatalHints.any(err.contains);
+}
+
+/// Manages temporary 2x fast-forward playback speed while press-and-holding.
+class HoldSpeedController {
+  bool _isHolding = false;
+  double _previousSpeed = 1.0;
+  double _holdRate = 2.0;
+
+  bool get isHolding => _isHolding;
+  double get holdRate => _holdRate;
+
+  /// Starts temporary boost and returns target speed, or `null` if ignored.
+  double? startHold({
+    required double currentSpeed,
+    required bool isLiveStream,
+    required bool isLocked,
+  }) {
+    if (isLiveStream || isLocked || _isHolding) return null;
+    _previousSpeed = currentSpeed;
+    _holdRate = currentSpeed < 2.0 ? 2.0 : 2.5;
+    _isHolding = true;
+    return _holdRate;
+  }
+
+  /// Ends temporary boost and returns previous playback speed to restore.
+  double? endHold() {
+    if (!_isHolding) return null;
+    _isHolding = false;
+    return _previousSpeed;
+  }
+}

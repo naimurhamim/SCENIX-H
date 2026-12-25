@@ -263,10 +263,11 @@ class ServerProvider extends ChangeNotifier {
     String portalUrl, {
     required int timeoutMs,
   }) async {
+    if (_isScanning) return;
     final partners = await scanner.extractPortalPartnerUrls(portalUrl);
     final known = _servers.map((s) => s.baseUrl).toSet();
     final newOnes = partners.where((u) => !known.contains(u)).toList();
-    if (newOnes.isEmpty) return;
+    if (newOnes.isEmpty || _isScanning) return;
     await _runScanList(newOnes, timeoutMs: timeoutMs, batchSize: 6);
   }
 

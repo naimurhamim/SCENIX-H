@@ -151,6 +151,19 @@ void main() {
         ),
         isTrue,
       );
+
+      // Tablet hardware codec probe warnings are recognized and ignored once playing
+      expect(isCodecProbeError('Could not open codec.'), isTrue);
+      expect(
+        isNonFatalPlaybackError(
+          'Could not open codec.',
+          isPlaying: true,
+          position: Duration.zero,
+          duration: Duration.zero,
+        ),
+        isTrue,
+      );
+      expect(isCodecProbeError('ffmpeg: tcp: Connection refused'), isFalse);
     });
 
     test('HoldSpeedController boosts to 2x on hold and restores prior speed on release', () {

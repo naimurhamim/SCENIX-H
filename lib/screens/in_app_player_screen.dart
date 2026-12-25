@@ -104,6 +104,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   bool _refreshedPanelOnce = false;
   int _nextEpCountdown = 0;
   int _keyHoldRepeats = 0;
+  bool _swDecodeFallbackTried = false;
   final HoldSpeedController _holdSpeed = HoldSpeedController();
   Map<String, bool> _installedAndroidPlayers = const {};
   Duration _lastPositionTick = Duration.zero;
@@ -130,6 +131,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   Timer? _saveProgressTimer;
   Timer? _unlockTimer;
   Timer? _nextEpTimer;
+  Timer? _codecNoticeTimer;
 
   StorageService? _storage;
   LibraryProvider? _library;
@@ -364,9 +366,13 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     _subs.add(
       _player.stream.position.listen((v) {
         if (!mounted) return;
+        if (v > Duration.zero) {
+          _codecNoticeTimer?.cancel();
+        }
         final advanced =
             _playerError != null &&
-            v > _lastPositionTick + const Duration(milliseconds: 800);
+            (v > _lastPositionTick + const Duration(milliseconds: 500) ||
+                v > Duration.zero);
         _lastPositionTick = v;
         setState(() {
           _position = v;
@@ -441,6 +447,28 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     );
   }
 
+  Future<void> _trySoftwareDecodeFallback(String originalErr) async {
+    if (!mounted) return;
+    if (!_swDecodeFallbackTried) {
+      _swDecodeFallbackTried = true;
+      try {
+        await (_player.platform as dynamic).setProperty('hwdec', 'no');
+      } catch (_) {}
+      if (!mounted) return;
+      _flashBanner('Switched to Software Decode');
+      await _openCurrentSource(
+        startAt: _position > Duration.zero ? _position : null,
+      );
+      return;
+    }
+    if (_position == Duration.zero) {
+      setState(() {
+        _playerError = originalErr;
+        _buffering = false;
+      });
+    }
+  }
+
   Future<void> _handlePlaybackError(String err) async {
     if (isNonFatalPlaybackError(
       err,
@@ -451,6 +479,15 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
       if (isSubtitlePlaybackError(err) && mounted) {
         _flashBanner('Subtitle failed to load — continuing playback');
       }
+      return;
+    }
+    if (isCodecProbeError(err)) {
+      _codecNoticeTimer?.cancel();
+      _codecNoticeTimer = Timer(const Duration(milliseconds: 2500), () {
+        if (!mounted) return;
+        if (_playing && _position > Duration.zero) return;
+        unawaited(_trySoftwareDecodeFallback(err));
+      });
       return;
     }
     if (_attemptingFailover || !mounted) return;
@@ -585,6 +622,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
   }) async {
     if (_activeSources.isEmpty) return;
     _cancelNextEpisodeCountdown();
+    _codecNoticeTimer?.cancel();
     _endHoldSpeed(applyRate: false);
     final src = _currentSource;
     setState(() {
@@ -683,6 +721,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
     _saveProgressTimer?.cancel();
     _unlockTimer?.cancel();
     _nextEpTimer?.cancel();
+    _codecNoticeTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -975,6 +1014,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
       _activeHeaders = ch.httpHeaders;
       _failedStreamUrls.clear();
       _refreshedPanelOnce = false;
+      _swDecodeFallbackTried = false;
       _activeSources = mirrors
           .map(
             (m) => StreamSource(
@@ -1007,6 +1047,7 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
       _activeTitle = '$baseShow — ${ep.title}';
       _onlineSubs = const [];
       _failedStreamUrls.clear();
+      _swDecodeFallbackTried = false;
     });
     await _openCurrentSource();
     unawaited(_loadOnlineSubtitles());
@@ -1638,22 +1679,26 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                   ),
                 ),
 
-                // 3.5 Hold-to-2x Fast-Forward Pill
+                // 3.5 Hold-to-2x Corner Pill (Theme-Adaptive & Medium Opacity)
                 if (_holdSpeed.isHolding)
                   Positioned(
-                    top: 56,
-                    left: 0,
-                    right: 0,
-                    child: IgnorePointer(
-                      child: Center(
-                        child: GlassContainer(
-                          borderRadius: ScenixRadius.pill,
-                          blur: 14,
-                          elevated: true,
-                          borderColor: c.primary.withValues(alpha: 0.7),
+                    top: (_showHud && !_locked) ? 68 : 16,
+                    right: 16,
+                    child: SafeArea(
+                      child: IgnorePointer(
+                        child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (c.isDark ? Colors.black : Colors.white)
+                                .withValues(alpha: c.isDark ? 0.54 : 0.72),
+                            borderRadius: BorderRadius.circular(ScenixRadius.pill),
+                            border: Border.all(
+                              color: (c.isDark ? Colors.white : Colors.black)
+                                  .withValues(alpha: c.isDark ? 0.22 : 0.14),
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1661,14 +1706,18 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                               Icon(
                                 ScenixIcons.fastForward,
                                 color: c.primary,
-                                size: 18,
+                                size: 16,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               Text(
-                                '${_holdSpeed.holdRate.toStringAsFixed(_holdSpeed.holdRate % 1 == 0 ? 0 : 1)}x Fast-Forward',
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                '${_holdSpeed.holdRate.toStringAsFixed(_holdSpeed.holdRate % 1 == 0 ? 0 : 1)}x',
+                                style: TextStyle(
+                                  color: (c.isDark
+                                          ? Colors.white
+                                          : const Color(0xFF111827))
+                                      .withValues(alpha: 0.92),
                                   fontWeight: FontWeight.w800,
+                                  fontSize: 13,
                                 ),
                               ),
                             ],
@@ -2031,7 +2080,10 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleMedium
-                                                ?.copyWith(fontWeight: FontWeight.w800),
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Colors.white,
+                                                ),
                                           ),
                                         ),
                                       ],
@@ -2199,7 +2251,9 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                                             .textTheme
                                             .labelMedium
                                             ?.copyWith(
-                                                fontWeight: FontWeight.w700),
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white,
+                                            ),
                                       ),
                                     ),
                                     Expanded(
@@ -2241,7 +2295,11 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
                                         Theme.of(context)
                                             .textTheme
                                             .labelMedium
-                                            ?.copyWith(color: c.textSecondary),
+                                            ?.copyWith(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.78,
+                                              ),
+                                            ),
                                       ),
                                     ),
                                   ],
@@ -2249,132 +2307,179 @@ class _InAppPlayerScreenState extends State<InAppPlayerScreen> {
 
                               const SizedBox(height: 6),
 
-                              // MX Action Controls Row
+                              // MX Action Controls Row (True-Centered Transport)
                               Row(
                                 children: [
-                                  GlassCircleButton(
-                                    icon: ScenixIcons.lock,
-                                    tooltip: 'Lock Screen Controls',
-                                    size: 38,
-                                    onTap: () => setState(() {
-                                      _locked = true;
-                                      _showHud = false;
-                                      _showUnlockButton = true;
-                                    }),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  GlassPillButton(
-                                    label: '${_speed}x',
-                                    onTap: _showSpeedSheet,
-                                  ),
-                                  const Spacer(),
-                                  if (_hasPrevEpisode && vw >= 460) ...[
-                                    GlassCircleButton(
-                                      icon: ScenixIcons.skipPrevious,
-                                      tooltip: 'Previous Episode',
-                                      size: 38,
-                                      onTap: () =>
-                                          _switchEpisode(_episodeIndex - 1),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  GlassCircleButton(
-                                    icon: ScenixIcons.replay10,
-                                    tooltip: 'Rewind 10s',
-                                    size: 38,
-                                    onTap: () => _seekBy(-10),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      shape: const CircleBorder(),
-                                      padding: EdgeInsets.all(vw >= 500 ? 14 : 11),
-                                    ),
-                                    onPressed: _player.playOrPause,
-                                    child: Icon(
-                                      _playing
-                                          ? ScenixIcons.pause
-                                          : ScenixIcons.play,
-                                      size: vw >= 500 ? 26 : 22,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  GlassCircleButton(
-                                    icon: ScenixIcons.forward10,
-                                    tooltip: 'Forward 10s',
-                                    size: 38,
-                                    onTap: () => _seekBy(10),
-                                  ),
-                                  if (_hasNextEpisode && vw >= 460) ...[
-                                    const SizedBox(width: 6),
-                                    GlassCircleButton(
-                                      icon: ScenixIcons.skipNext,
-                                      tooltip: 'Next Episode',
-                                      size: 38,
-                                      onTap: () =>
-                                          _switchEpisode(_episodeIndex + 1),
-                                    ),
-                                  ],
-                                  const Spacer(),
-                                  if (vw >= 740) ...[
-                                    IconButton(
-                                      icon: Icon(
-                                        _volume == 0
-                                            ? ScenixIcons.volumeOff
-                                            : ScenixIcons.volumeUp,
-                                        color: _volume > 100
-                                            ? c.warning
-                                            : c.textPrimary,
-                                      ),
-                                      tooltip: 'Volume ${_volume.round()}%',
-                                      onPressed: _toggleMute,
-                                    ),
-                                    SizedBox(
-                                      width: 105,
-                                      child: Slider(
-                                        value: _volume.clamp(0.0, 200.0),
-                                        min: 0,
-                                        max: 200,
-                                        activeColor: _volume > 100
-                                            ? c.warning
-                                            : c.accentCyan,
-                                        onChanged: (v) {
-                                          setState(() => _volume = v);
-                                          _player.setVolume(v);
-                                        },
+                                  Expanded(
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: SingleChildScrollView(
+                                        scrollDirection: Axis.horizontal,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            GlassCircleButton(
+                                              icon: ScenixIcons.lock,
+                                              tooltip: 'Lock Screen Controls',
+                                              size: 38,
+                                              onTap: () => setState(() {
+                                                _locked = true;
+                                                _showHud = false;
+                                                _showUnlockButton = true;
+                                              }),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            GlassPillButton(
+                                              label: '${_speed}x',
+                                              onTap: _showSpeedSheet,
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ],
-                                  if (_isDesktopPlatform)
-                                    GlassPillButton(
-                                      icon: _desktopFullscreen.isFullscreen
-                                          ? ScenixIcons.exitFullscreen
-                                          : ScenixIcons.fullscreen,
-                                      label: _desktopFullscreen.isFullscreen
-                                          ? 'Windowed'
-                                          : 'Fullscreen',
-                                      selected: _desktopFullscreen.isFullscreen,
-                                      onTap: () => unawaited(
-                                        _toggleDesktopFullscreen(),
-                                      ),
-                                    )
-                                  else ...[
-                                    GlassPillButton(
-                                      icon: ScenixIcons.aspectRatio,
-                                      label: _aspectMode.label.split(' ').first,
-                                      onTap: _cycleAspectRatio,
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
                                     ),
-                                    if (_isMobilePlatform) ...[
-                                      const SizedBox(width: 6),
-                                      GlassPillButton(
-                                        icon: ScenixIcons.rotateScreen,
-                                        label: _isLandscape
-                                            ? 'Portrait'
-                                            : 'Landscape',
-                                        onTap: _toggleOrientation,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (_hasPrevEpisode && vw >= 520) ...[
+                                          GlassCircleButton(
+                                            icon: ScenixIcons.skipPrevious,
+                                            tooltip: 'Previous Episode',
+                                            size: 38,
+                                            onTap: () => _switchEpisode(
+                                              _episodeIndex - 1,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                        ],
+                                        GlassCircleButton(
+                                          icon: ScenixIcons.replay10,
+                                          tooltip: 'Rewind 10s',
+                                          size: 38,
+                                          onTap: () => _seekBy(-10),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        FilledButton(
+                                          style: FilledButton.styleFrom(
+                                            shape: const CircleBorder(),
+                                            padding: EdgeInsets.all(
+                                              vw >= 500 ? 14 : 11,
+                                            ),
+                                          ),
+                                          onPressed: _player.playOrPause,
+                                          child: Icon(
+                                            _playing
+                                                ? ScenixIcons.pause
+                                                : ScenixIcons.play,
+                                            size: vw >= 500 ? 26 : 22,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        GlassCircleButton(
+                                          icon: ScenixIcons.forward10,
+                                          tooltip: 'Forward 10s',
+                                          size: 38,
+                                          onTap: () => _seekBy(10),
+                                        ),
+                                        if (_hasNextEpisode && vw >= 520) ...[
+                                          const SizedBox(width: 6),
+                                          GlassCircleButton(
+                                            icon: ScenixIcons.skipNext,
+                                            tooltip: 'Next Episode',
+                                            size: 38,
+                                            onTap: () => _switchEpisode(
+                                              _episodeIndex + 1,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: SingleChildScrollView(
+                                        scrollDirection: Axis.horizontal,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (_isDesktopPlatform &&
+                                                vw >= 740) ...[
+                                              IconButton(
+                                                icon: Icon(
+                                                  _volume == 0
+                                                      ? ScenixIcons.volumeOff
+                                                      : ScenixIcons.volumeUp,
+                                                  color: _volume > 100
+                                                      ? c.warning
+                                                      : Colors.white,
+                                                ),
+                                                tooltip:
+                                                    'Volume ${_volume.round()}%',
+                                                onPressed: _toggleMute,
+                                              ),
+                                              SizedBox(
+                                                width: 105,
+                                                child: Slider(
+                                                  value:
+                                                      _volume.clamp(0.0, 200.0),
+                                                  min: 0,
+                                                  max: 200,
+                                                  activeColor: _volume > 100
+                                                      ? c.warning
+                                                      : c.accentCyan,
+                                                  onChanged: (v) {
+                                                    setState(() => _volume = v);
+                                                    _player.setVolume(v);
+                                                  },
+                                                ),
+                                              ),
+                                            ],
+                                            if (_isDesktopPlatform)
+                                              GlassPillButton(
+                                                icon: _desktopFullscreen
+                                                        .isFullscreen
+                                                    ? ScenixIcons.exitFullscreen
+                                                    : ScenixIcons.fullscreen,
+                                                label: _desktopFullscreen
+                                                        .isFullscreen
+                                                    ? 'Windowed'
+                                                    : 'Fullscreen',
+                                                selected: _desktopFullscreen
+                                                    .isFullscreen,
+                                                onTap: () => unawaited(
+                                                  _toggleDesktopFullscreen(),
+                                                ),
+                                              )
+                                            else ...[
+                                              GlassPillButton(
+                                                icon: ScenixIcons.aspectRatio,
+                                                label: _aspectMode.label
+                                                    .split(' ')
+                                                    .first,
+                                                onTap: _cycleAspectRatio,
+                                              ),
+                                              if (_isMobilePlatform) ...[
+                                                const SizedBox(width: 6),
+                                                GlassCircleButton(
+                                                  icon: ScenixIcons.rotateScreen,
+                                                  tooltip: _isLandscape
+                                                      ? 'Portrait'
+                                                      : 'Landscape',
+                                                  size: 38,
+                                                  onTap: _toggleOrientation,
+                                                ),
+                                              ],
+                                            ],
+                                          ],
+                                        ),
                                       ),
-                                    ],
-                                  ],
+                                    ),
+                                  ),
                                 ],
                               ),
                             ],

@@ -152,6 +152,24 @@ bool isSubtitlePlaybackError(String rawError) {
       !err.contains('.m3u8');
 }
 
+/// Returns `true` when [rawError] looks like a transient hardware-codec or
+/// secondary stream probe warning (e.g. `Could not open codec.`).
+bool isCodecProbeError(String rawError) {
+  final err = rawError.trim().toLowerCase();
+  if (err.isEmpty) return false;
+  const codecHints = [
+    'could not open codec',
+    'failed to open codec',
+    'unable to open codec',
+    'hardware decoding failed',
+    'hwdec',
+    'mediacodec',
+    'decoder init',
+    'failed to initialize a decoder',
+  ];
+  return codecHints.any(err.contains);
+}
+
 /// Distinguishes non-fatal libmpv decoder/subtitle/transient notices from
 /// fatal stream failures while video is actively advancing.
 bool isNonFatalPlaybackError(
@@ -164,6 +182,11 @@ bool isNonFatalPlaybackError(
 
   final err = rawError.trim().toLowerCase();
   if (err.isEmpty) return true;
+
+  if (isCodecProbeError(err) &&
+      (isPlaying || position > Duration.zero || duration > Duration.zero)) {
+    return true;
+  }
 
   final videoAdvancing = (isPlaying && position > const Duration(seconds: 2)) ||
       (duration > Duration.zero && position > const Duration(seconds: 2));
